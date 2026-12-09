@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/guionardo/roost/internal/protocol"
@@ -62,5 +63,25 @@ func TestMachineDetailNotFound(t *testing.T) {
 	srv.handleMachineGet(rec, req)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d", rec.Code)
+	}
+}
+
+func TestMetricsHandlerIncludesUptime(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	srv := New(store)
+	srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{UptimeSeconds: 1234})
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, "roost_uptime_seconds") || !strings.Contains(body, " 1234") {
+		t.Fatalf("uptime metric missing:\n%s", body)
 	}
 }

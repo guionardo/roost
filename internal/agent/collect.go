@@ -6,6 +6,7 @@ import (
 
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/disk"
+	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/mem"
 
 	"github.com/guionardo/roost/internal/protocol"
@@ -39,6 +40,9 @@ func buildMetrics(percent []float64) protocol.Metrics {
 	if du, err := disk.Usage(root); err == nil {
 		m.DiskUsed = du.Used
 		m.DiskTotal = du.Total
+	}
+	if up, err := host.Uptime(); err == nil {
+		m.UptimeSeconds = up
 	}
 	return m
 }

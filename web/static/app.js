@@ -134,6 +134,17 @@ function relTime(unix) {
   return `${Math.floor(seconds / 86400)}d ago`;
 }
 
+function fmtUptime(seconds) {
+  if (!seconds || seconds < 0) return "—";
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m`;
+  return `${Math.floor(seconds)}s`;
+}
+
 function statusDot(online) {
   return h("span", { class: `dot ${online ? "on" : ""}`, title: online ? "online" : "offline" });
 }
@@ -306,7 +317,12 @@ function detail(m) {
   const cards = h(
     "div",
     { class: "grid" },
-    card("Status", badge(m.online), h("p", { class: "muted" }, "last seen " + relTime(m.last_seen))),
+    card(
+      "Status",
+      badge(m.online),
+      h("p", { class: "muted" }, "last seen " + relTime(m.last_seen)),
+      h("p", { class: "muted" }, "uptime " + fmtUptime(met.uptime_seconds)),
+    ),
     card("CPU", met.cpu != null ? fmtPct(met.cpu) : "—", h("p", { class: "muted" }, "current usage")),
     card(
       "Memory",

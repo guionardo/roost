@@ -35,14 +35,15 @@ type Register struct {
 }
 
 type Metrics struct {
-	CPU         float64 `json:"cpu"`
-	MemUsed     uint64  `json:"mem_used"`
-	MemTotal    uint64  `json:"mem_total"`
-	DiskUsed    uint64  `json:"disk_used"`
-	DiskTotal   uint64  `json:"disk_total"`
-	IdleSeconds float64 `json:"idle_seconds"`
-	Foreground  string  `json:"foreground"`
-	TS          int64   `json:"ts"`
+	CPU           float64 `json:"cpu"`
+	MemUsed       uint64  `json:"mem_used"`
+	MemTotal      uint64  `json:"mem_total"`
+	DiskUsed      uint64  `json:"disk_used"`
+	DiskTotal     uint64  `json:"disk_total"`
+	UptimeSeconds uint64  `json:"uptime_seconds"`
+	IdleSeconds   float64 `json:"idle_seconds"`
+	Foreground    string  `json:"foreground"`
+	TS            int64   `json:"ts"`
 }
 
 type Process struct {
