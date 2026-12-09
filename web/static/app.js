@@ -192,13 +192,13 @@ function renderLogin(message = "") {
       "label",
       {},
       "Username",
-      h("input", { name: "username", autocomplete: "username", required: true, autofocus: true }),
+      h("input", { name: "username", autocomplete: "username", placeholder: "username", required: true, autofocus: true }),
     ),
     h(
       "label",
       {},
       "Password",
-      h("input", { name: "password", type: "password", autocomplete: "current-password", required: true }),
+      h("input", { name: "password", type: "password", autocomplete: "current-password", placeholder: "password", required: true }),
     ),
     h("p", { class: "error", id: "error", hidden: !message }, message),
     h("button", { type: "submit", class: "primary" }, "Sign in"),
@@ -224,10 +224,10 @@ function machineTable(machines) {
     h("span", {}, "Name"),
     h("span", {}, "Host"),
     h("span", {}, "OS"),
-    h("span", {}, "CPU"),
-    h("span", {}, "Mem"),
-    h("span", {}, "Disk"),
-    h("span", {}, "Last seen"),
+    h("span", { class: "num" }, "CPU"),
+    h("span", { class: "num" }, "Mem"),
+    h("span", { class: "num" }, "Disk"),
+    h("span", { class: "num" }, "Last seen"),
   );
   const rows = machines.map((m) => {
     const met = m.metrics || {};
@@ -240,10 +240,10 @@ function machineTable(machines) {
       h("span", {}, m.name || m.hostname || m.id.slice(0, 8)),
       h("span", { class: "muted" }, m.hostname || "—"),
       h("span", { class: "muted" }, [m.os, m.arch].filter(Boolean).join("/") || "—"),
-      h("span", {}, met.cpu != null ? fmtPct(met.cpu) : "—"),
-      h("span", {}, met.mem_total ? fmtPct(memPct) : "—"),
-      h("span", {}, met.disk_total ? fmtPct(diskPct) : "—"),
-      h("span", { class: "muted" }, relTime(m.last_seen)),
+      h("span", { class: "num" }, met.cpu != null ? fmtPct(met.cpu) : "—"),
+      h("span", { class: "num" }, met.mem_total ? fmtPct(memPct) : "—"),
+      h("span", { class: "num" }, met.disk_total ? fmtPct(diskPct) : "—"),
+      h("span", { class: "muted num" }, relTime(m.last_seen)),
     );
   });
   return h("div", { class: "table" }, head, ...rows);
@@ -264,6 +264,7 @@ function sparkline(values) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("class", "spark");
+  svg.setAttribute("preserveAspectRatio", "none");
   if (values.length < 2) {
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("x", width / 2);
@@ -274,7 +275,7 @@ function sparkline(values) {
     svg.append(text);
     return svg;
   }
-  const max = Math.max(100, ...values);
+  const max = Math.max(20, ...values) * 1.1;
   const points = values
     .map((value, index) => {
       const x = (index / (values.length - 1)) * width;
@@ -282,6 +283,10 @@ function sparkline(values) {
       return `${x.toFixed(1)},${y.toFixed(1)}`;
     })
     .join(" ");
+  const area = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+  area.setAttribute("points", `0,${height} ${points} ${width},${height}`);
+  area.setAttribute("class", "spark-area");
+  svg.append(area);
   const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
   line.setAttribute("points", points);
   line.setAttribute("class", "spark-line");
@@ -314,11 +319,13 @@ function detail(m) {
     card("Agent", m.version || "—", h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8))),
   );
   const ring = m.ring || [];
+  const cpus = ring.map((sample) => sample.cpu ?? 0);
+  const peak = Math.max(0, ...cpus);
   const spark = h(
     "div",
     { class: "card" },
-    h("h2", {}, `CPU history · ${ring.length} samples`),
-    sparkline(ring.map((sample) => sample.cpu ?? 0)),
+    h("h2", {}, `CPU history · ${ring.length} samples · peak ${peak.toFixed(0)}%`),
+    sparkline(cpus),
   );
   return h("div", {}, cards, spark);
 }
@@ -370,7 +377,7 @@ function renderDetail(id) {
     const m = await api.machine(id);
     clearError();
     const name = m.name || m.hostname || m.id.slice(0, 8);
-    title.replaceChildren(statusDot(m.online), document.createTextNode(" " + name));
+    title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));
     content.replaceChildren(detail(m));
   });
 }
