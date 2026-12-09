@@ -11,8 +11,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 |-----------|-------|--------|
 | M0 | Decisions and docs | done |
 | M1 | Server control plane | done |
-| M2 | Agent core (collectors, WSS, reconnect) | next |
-| M3 | Dashboard live view | planned |
+| M2 | Agent core (collectors, WSS, reconnect) | done |
+| M3 | Dashboard live view | next |
 | M4 | Processes on demand | planned |
 | M5 | Terminal relay (Linux/macOS) | planned |
 | M6 | Machine management and hardening | planned |
@@ -41,18 +41,18 @@ serving (not yet measured on the NanoPi).
 - [x] Embedded static dashboard placeholder (`go:embed`) (ADR-0013)
 - [x] Store/auth tests; `go fix` + tests pre-commit gate; armv7 cross-build
 
-## M2 — Agent core (next)
+## M2 — Agent core (done)
 
 Goal: a real agent connects, identifies itself, and streams metrics.
 
-- [ ] `cmd/agent` flags: server URL, token, heartbeat/metrics intervals
-- [ ] Outbound WSS client, `Authorization: Bearer`, keepalive
-- [ ] Exponential-backoff reconnect forever
-- [ ] `register` payload: hostname, os, arch, version, hashed hardware id (`mid`)
-- [ ] Heartbeat loop
-- [ ] Collectors via `gopsutil/v4`: CPU, memory, disk
-- [ ] Metrics push loop
-- [ ] Build tags for linux/windows/macos; cross-build all four targets
+- [x] `cmd/agent` flags: server URL, token, heartbeat/metrics intervals
+- [x] Outbound WSS client, `Authorization: Bearer`, keepalive
+- [x] Exponential-backoff reconnect forever
+- [x] `register` payload: hostname, os, arch, version, hashed hardware id (`mid`)
+- [x] Heartbeat loop
+- [x] Collectors via `gopsutil/v4`: CPU, memory, disk
+- [x] Metrics push loop
+- [x] Cross-builds for linux (amd64/armv7), darwin (arm64/amd64), windows (amd64)
 
 **Exit:** agent shows `online: true` in `/api/machines`, samples appear on
 `/metrics`, and it reconnects after a server restart.

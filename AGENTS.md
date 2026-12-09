@@ -135,7 +135,8 @@ Run the server with `GOGC=50` and `GOMEMLIMIT=64MiB` (or rely on
 
 ## Current status
 
-- Decisions recorded; **no application code yet** beyond the shared protocol
-  draft in `internal/protocol/`.
+- M1 server control plane and M2 agent core are implemented; see `ROADMAP.md`.
+- The dashboard is still a placeholder; processes on demand and the terminal
+  relay are not implemented yet.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.
