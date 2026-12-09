@@ -34,8 +34,8 @@ hardware identifier so a reinstalled or renamed agent can be recognized.
 - `mid` shells out (`hostnamectl`, `reg`, `system_profiler`); call it once at
   startup and cache the result.
 - `config`'s YAML/validator stack is rejected: flags + environment are enough.
-- `release` (agent self-update) stays deferred until the swapper embed problem is
-  solved by vendoring the generated binaries.
+- `release` remains unusable as a dependency; agent self-update is implemented
+  separately via the server manifest (ADR-0014).
 
 ## Alternatives considered
 

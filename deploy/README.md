@@ -22,6 +22,8 @@ Builds, into `dist/`:
 - `roost-agent_linux_amd64`, `roost-agent_linux_armv7`
 - `roost-agent_darwin_arm64`, `roost-agent_darwin_amd64`
 - `roost-agent_windows_amd64.exe`
+- `install-agent.sh`, `install-agent.ps1`
+- `manifest.json` (version + SHA-256 per agent)
 - `SHA256SUMS`
 
 Pushing a `v*` tag runs `.github/workflows/release.yml` and publishes `dist/*`

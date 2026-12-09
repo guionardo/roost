@@ -5,11 +5,13 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 - **Agente leve (`agent`)** em **Go** para **Linux**, **Windows** e **macOS** (com suporte a **Android** como fase opcional).
 - **Servidor central + Dashboard (`server`)** em **Go**, compilado em **binário único**, com **armazenamento de controle local (JSON atômico)** e **interface web embutida (`go:embed`)**, sem dependência obrigatória de Node.js em produção.
 
-> Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS).
+> Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS; ADR-0014 define a atualização do agente).
+
+> **Status (2026-12-09):** v1 implementado e em teste na NanoPi (servidor + agente, Prometheus/Grafana conectados). Ver [`ROADMAP.md`](./ROADMAP.md).
 
 ### Premissas de operação
 - Rodar com **baixo consumo de memória e CPU**, inclusive em hardware modesto ou nós compartilhados com outros serviços.
-- Diferenciar **máquina online/conectada** (agente com conexão ativa/heartbeat recente) de **usuário ativo** (sessão gráfica/tela ativa e atividade recente de teclado e mouse).
+- Diferenciar **máquina online/conectada** (agente com conexão ativa/heartbeat recente) de **usuário ativo** (sessão gráfica/tela ativa e atividade recente de teclado e mouse) — detecção de atividade **adiada no v1** (ADR-0010).
 - Priorizar simplicidade de deploy, reconexão automática e observabilidade clara.
 
 ---
@@ -17,11 +19,13 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 ## 2. Escopo do MVP (v1)
 ### Incluído no v1
 - Autenticação local simples (usuário/senha ou token de sessão) e listagem de máquinas registradas.
-- Status de conexão (`online`/`offline`), *last seen* e métrica de atividade do usuário (tempo ocioso / em uso).
-- Coleta de carga de **CPU**, **memória** e **disco**.
+- Status de conexão (`online`/`offline`), *last seen* e métrica de atividade do usuário (tempo ocioso / em uso) — **adiada no v1** (ADR-0010).
+- Coleta de carga de **CPU**, **memória**, **disco** e **uptime** do host e do agente.
 - Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos).
-- Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente).
-- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux, ConPTY no Windows), além da opção de conviver com **SSH direto** quando aplicável.
+- Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente) — **adiada no v1** (ADR-0010).
+- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux e macOS; ConPTY no Windows **adiado para v1.1**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável.
+- **Instalação e atualização do agente servidas pelo servidor** (`/download/...`, manifesto com SHA-256; auto-update no Unix, ADR-0014).
+- **Versões** do servidor e do agente visíveis no dashboard.
 
 ### Fora do v1 (evitar complexidade e bloat)
 - Suporte a Intel AMT / MPS, broker MQTT interno, modo *multiserver* ou sistema de plugins.
@@ -47,3 +51,6 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 |  - UI (go:embed)      |                                                  +-------------------+
 |  - Controle JSON      |
 +-----------------------+
+```
+
+> No v1: atividade (idle/foreground) adiada (ADR-0010); ConPTY do Windows adiado para v1.1 (ADR-0007); atualização do agente via manifesto do servidor no Unix (ADR-0014).

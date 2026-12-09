@@ -16,16 +16,27 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M4 | Processes on demand | done |
 | M5 | Terminal relay (Linux/macOS) | done |
 | M6 | Machine management and hardening | done |
-| M7 | OTEL/Grafana integration | done |
+| M7 | Prometheus/Grafana integration | done |
 | M8 | Packaging and deployment | done |
 | — | Deferred backlog | deferred |
 
-Measured so far: armv7 server binary **7.1 MB**; host RSS **~15 MB** while
-serving (not yet measured on the NanoPi).
+Measured so far: release armv7 server **~7.6 MB**, agent **~7.2 MB**; macOS host
+RSS **~15 MB**. NanoPi RSS under load still to measure.
+
+## Live deployment
+
+Snapshot of the operator's test deployment (2026-12-09):
+
+- NanoPi NEO Air `192.168.88.55`: server `:8080`, metrics `:9091`, systemd units
+  for server and agent.
+- kube-prometheus-stack scrapes `192.168.88.55:9091`; `up{job="roost"} == 1`.
+- Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
+- Test build: server `v0.0.1-test`, agent `v0.0.2-test` (agent self-updated from
+  the server manifest).
 
 ## M0 — Decisions and docs (done)
 
-- [x] ADRs 0001–0013 under `docs/adr/`
+- [x] ADRs 0001–0014 under `docs/adr/`
 - [x] `AGENTS.md` contributor/agent guide
 - [x] `SPECS.md` aligned (macOS agents, JSON control store)
 - [x] Repo/name decision: Roost
@@ -38,7 +49,7 @@ serving (not yet measured on the NanoPi).
 - [x] Agent WebSocket endpoint with bearer-token auth (ADR-0002)
 - [x] `POST/GET /api/machines`, `DELETE /api/machines/{id}`, login/logout/me
 - [x] Prometheus `roost_*` metrics handler on a separate listener (ADR-0004)
-- [x] Embedded static dashboard placeholder (`go:embed`) (ADR-0013)
+- [x] Embedded static dashboard (`go:embed`) (ADR-0013)
 - [x] Store/auth tests; `go fix` + tests pre-commit gate; armv7 cross-build
 
 ## M2 — Agent core (done)
@@ -50,7 +61,7 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 - [x] Exponential-backoff reconnect forever
 - [x] `register` payload: hostname, os, arch, version, hashed hardware id (`mid`)
 - [x] Heartbeat loop
-- [x] Collectors via `gopsutil/v4`: CPU, memory, disk
+- [x] Collectors via `gopsutil/v4`: CPU, memory, disk, host/agent uptime
 - [x] Metrics push loop
 - [x] Cross-builds for linux (amd64/armv7), darwin (arm64/amd64), windows (amd64)
 
@@ -60,7 +71,7 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 ## M3 — Dashboard live view (done)
 
 - [x] Login page and session handling
-- [x] Machine list: online/offline, last seen, current CPU/mem/disk
+- [x] Machine list: online/offline, last seen, current CPU/mem/disk, agent version
 - [x] Machine detail with sparkline from the hub ring (`GET /api/machines/{id}`)
 - [x] Live updates via 5 s polling
 - [x] Logout and error states
@@ -107,7 +118,8 @@ Windows ConPTY stays deferred.
 - [x] PrometheusRule: `RoostMachineOffline` when `roost_up == 0`
 - [x] Scrape the NanoPi (`192.168.88.55:9091`); verified `up{job="roost"} == 1`
 
-**Exit:** durable history visible in Grafana, alerts firing.
+**Exit:** Prometheus scrape and the Grafana dashboard/alert rule are live (alert
+firing not yet observed).
 
 ## M8 — Packaging and deployment (done)
 
@@ -118,6 +130,7 @@ Windows ConPTY stays deferred.
 - [x] One-command agent install: `deploy/install-agent.sh` / `.ps1`
 - [x] Server-hosted agent binaries/installers and dashboard-generated commands
 - [x] Server-driven agent self-update (manifest + SHA-256; Unix)
+- [x] Server and agent versions shown in the dashboard
 
 **Exit:** reproducible deploy on the board and one-command agent install.
 
@@ -125,35 +138,49 @@ Windows ConPTY stays deferred.
 
 ## Deferred backlog
 
-- [-] Windows ConPTY terminal (v1.1, ADR-0007)
-- [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
-- [-] Windows agent self-update (Unix implemented; ADR-0014)
-- [-] Signed agent manifest / update channels and rollback
-- [-] Android agent
-- [-] Multiple terminal sessions per machine
-- [-] Friendly "terminal busy" message when a second session is attempted
-- [-] Terminal reconnect/resume after a browser or network drop
-- [-] Investigate Obscura's missing PTY/WebSocket output (terminal CI needs Chrome)
-- [-] Session recording (out of v1 scope)
-- [-] Per-machine terminal allowlist
-- [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
-- [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
-- [-] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics` and the dashboard
-- [-] Dashboard live updates over WebSocket instead of 5 s polling
-- [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
-- [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
+Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
+`P2` product/performance, `P3` tooling/housekeeping.
+
+### P0 — security and correctness
+
 - [-] Firewall/authenticate the `:9091` metrics endpoint (currently unauthenticated on the LAN)
+- [-] Signed agent manifest / update channels and rollback (updates are checksum-verified, not signed)
 - [-] Admin password change/rotation flow (bootstrap-only; password stored root-only on the host)
 - [-] Persist login rate-limit state across restarts and resolve the real client IP behind non-Cloudflare proxies
 - [-] Run server and agent under dedicated non-root users; keep agent tokens out of process arguments
+
+### P1 — reliability and operations
+
+- [-] Windows agent self-update (Unix implemented; ADR-0014)
+- [-] Per-machine terminal allowlist (any authenticated user can open a shell today)
+- [-] Validate the control-store flush interval against eMMC/SD endurance
+- [-] Measure server RSS on the NanoPi under load
+- [-] Test cross-built agents on real Windows and macOS hosts
+
+### P2 — product and performance
+
+- [-] Windows ConPTY terminal (v1.1, ADR-0007)
+- [-] Friendly "terminal busy" message when a second session is attempted
+- [-] Terminal reconnect/resume after a browser or network drop
+- [-] Multiple terminal sessions per machine
+- [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
+- [-] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics` and the dashboard
+- [-] Dashboard live updates over WebSocket instead of 5 s polling
+- [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
+- [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
+- [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
+- [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
 - [-] Multi-user accounts and roles (single admin today; any authenticated user can control any machine)
+
+### P3 — tooling and housekeeping
+
+- [-] Investigate Obscura's missing PTY/WebSocket output (terminal CI needs Chrome)
 - [-] Project README with quickstart and deployment notes
 - [-] Add `govulncheck` and `golangci-lint` (modernize) to `make check`
 - [-] Pre-commit hook: detect `go fix` changes to untracked Go files
 - [-] Run the visual check in CI, with Chrome as a reference renderer
-- [-] Measure server RSS on the NanoPi under load
-- [-] Validate the control-store flush interval against eMMC/SD endurance
-- [-] Test cross-built agents on real Windows and macOS hosts
+- [-] Android agent
+- [-] Session recording (out of v1 scope)
 - [-] Rename the checkout directory from `mesh-lab` to `roost`
 
 ## Working agreement

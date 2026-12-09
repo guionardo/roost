@@ -25,12 +25,14 @@ from `SPECS.md`.
 ```
 cmd/server/        roost server entrypoint
 cmd/agent/         roost-agent entrypoint
+cmd/agent-manifest/ generates dist/manifest.json for agent self-update
 internal/protocol/ shared wire types (Envelope + payloads)
 internal/server/   control plane: auth, control store, hub, HTTP, terminal relay
-internal/agent/    collectors, activity detection, PTY, WSS client
+internal/agent/    collectors, PTY, WSS client, updater
 web/               dashboard asset package (embed.go)
 web/static/        plain HTML/JS/CSS + vendored xterm.js, embedded with go:embed
 deploy/            systemd units, installers, Cloudflare and metrics assets
+tools/visual/      Obscura/Puppeteer screenshot check (dev only)
 docs/adr/          architecture decision records
 ```
 
@@ -48,7 +50,7 @@ go test ./...
 
 make check          # gofmt + go fix + go vet + go test (the pre-commit gate)
 make hooks          # enable the versioned hook: git config core.hooksPath .githooks
-make release VERSION=v0.1.0  # cross-build dist/ binaries + SHA256SUMS
+make release VERSION=v0.1.0  # cross-build dist/ binaries + manifest + SHA256SUMS
 
 # no dashboard build step: plain static assets embedded via go:embed
 # refresh vendored xterm.js when needed
@@ -76,10 +78,11 @@ of the release path.
 1. Install the Obscura binary from its GitHub releases and run:
    `obscura serve --port 9222 --allow-private-network`
 2. Start the server and an agent (get a token from `POST /api/machines`).
-3. Capture login, list and detail screenshots:
+3. Capture login, list, token, detail, processes and terminal screenshots:
 
 ```bash
-make visual        # writes .visual/01-login.png, 02-list.png, 03-detail.png
+make visual        # .visual/{01-login,02-list,02b-add-machine,02c-token,
+                   #          03-detail,04-processes,05-terminal}.png
 ```
 
 Override `BASE`, `ROOST_USER`, `ROOST_PASS`, `CDP`, or set `CHROME_PATH` to use
@@ -112,16 +115,18 @@ Obscura renders xterm but does not deliver live PTY output.
 - Control plane (users, machines, token hashes) is one atomic JSON file at
   `data/control.json`, mode 0600 (ADR-0003).
 - Metrics are **ephemeral**: latest sample + a short in-memory ring per machine.
-  Durable history is Grafana's job via the OTEL collector, which scrapes the
-  server's Prometheus-format `/metrics` endpoint (ADR-0004).
+  Durable history is Grafana's job; a Prometheus scraper (kube-prometheus-stack
+  in the live deployment) pulls the server's `/metrics` endpoint (ADR-0004).
 - Sessions are HS256 JWTs in `HttpOnly` cookies; agent tokens are 32-byte random
   secrets stored only as SHA-256 hashes (ADR-0005).
 - `/healthz` is unauthenticated (status + version); login failures are limited
   to 5 per minute per client IP (`CF-Connecting-IP` when behind Cloudflare).
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
-  (ADR-0013).
+  (ADR-0013); it shows the server version and each machine's agent version.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
   Windows ConPTY is deferred to v1.1 (ADR-0007).
+- The server hosts agent binaries, installers and `manifest.json` under
+  `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json` (SHA-256 verified,
   Unix only; ADR-0014).
 
@@ -163,6 +168,6 @@ Obscura renders xterm but does not deliver live PTY output.
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi;
   see `ROADMAP.md`.
-- Remaining work lives in the deferred backlog.
+- Remaining work is in the deferred backlog, ordered by criticality (P0–P3).
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.
