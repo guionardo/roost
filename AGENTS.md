@@ -1,0 +1,140 @@
+# AGENTS.md
+
+Guidance for agents working in this repository. Read this before changing code.
+
+## What this is
+
+**Roost** — a self-hosted monitoring and remote-access system for machines on a
+LAN (and reachable remote machines). A lightweight Go **agent** runs on each
+monitored host and reports to one Go **server** that serves a web dashboard and
+relays interactive terminals.
+
+- Module: `github.com/guionardo/roost`
+- Binaries: `roost` (server), `roost-agent` (agent)
+- Module starts at `go 1.27.4`; agents target Linux, Windows and macOS; the
+  server targets Linux.
+
+The product spec lives in [`SPECS.md`](./SPECS.md). Architectural decisions live
+as ADRs in [`docs/adr/`](./docs/adr/) — **read the relevant ADR before changing a
+decision, and add or amend one when you make a new one.** ADRs prevail where they
+diverge from `SPECS.md`.
+
+## Repository layout
+
+```
+cmd/server/        roost server entrypoint
+cmd/agent/         roost-agent entrypoint
+internal/protocol/ shared wire types (Envelope + payloads)
+internal/server/   control plane: auth, control store, hub, HTTP, terminal relay
+internal/agent/    collectors, activity detection, PTY, WSS client
+web/               dashboard asset package (embed.go)
+web/static/        plain HTML/JS/CSS + vendored xterm.js, embedded with go:embed
+docs/adr/          architecture decision records
+```
+
+Keep server-only and agent-only packages apart. `cmd/server` **must never**
+import collector, PTY, or other agent-only packages — that would pull them into
+the server binary (ADR-0001).
+
+## Build, test, run
+
+```bash
+go build ./...                                   # both binaries
+go build -o roost ./cmd/server
+go build -o roost-agent ./cmd/agent
+go test ./...
+
+make check          # gofmt + go fix + go vet + go test (the pre-commit gate)
+make hooks          # enable the versioned hook: git config core.hooksPath .githooks
+
+# no dashboard build step: plain static assets embedded via go:embed
+# refresh vendored xterm.js when needed
+make vendor-web
+
+# low-spec server target (NanoPi NEO Air: 32-bit ARMv7, no cgo)
+GOOS=linux GOARCH=arm GOARM=7 go build -ldflags="-s -w" -o roost ./cmd/server
+
+# agent cross-builds
+GOOS=linux   GOARCH=amd64 go build -o roost-agent ./cmd/agent
+GOOS=darwin  GOARCH=arm64 go build -o roost-agent ./cmd/agent
+GOOS=darwin  GOARCH=amd64 go build -o roost-agent ./cmd/agent
+GOOS=windows GOARCH=amd64 go build -o roost-agent.exe ./cmd/agent
+```
+
+Run the server with `GOGC=50` and `GOMEMLIMIT=64MiB` (or rely on
+`runtime/debug.SetMemoryLimit`) on low-spec hardware.
+
+## Hard constraints (do not regress)
+
+- **No cgo.** The server builds for `linux/arm` GOARM=7.
+- **Server RSS budget < 50 MB** with ~20 machines connected. Measure before
+  claiming it is met.
+- **No disk writes on hot paths.** Control data is a single JSON file; metrics
+  and `last_seen` stay in memory (ADR-0003, ADR-0004).
+- **No SQLite, no ORM, no config framework.** Stdlib first.
+- **No Node.js in the release path.** The dashboard is plain static assets
+  (ADR-0013); `go build` alone produces the complete binary.
+- **Dependencies are a budget.** Server-side allow-list: `gorilla/websocket`,
+  `golang-jwt/jwt/v5`, `golang.org/x/crypto` (bcrypt). Agent may additionally use
+  `github.com/shirou/gopsutil/v4`, `github.com/creack/pty`, and
+  `github.com/guionardo/go/mid` (ADR-0012). Anything else needs an ADR.
+- **No `release` package from `guionardo/go`** — it cannot build as a dependency
+  (the swapper binaries are generated, not committed).
+
+## Architecture in one breath
+
+- Agent dials **outbound WSS** to the server with a per-machine bearer token; the
+  server never dials agents (ADR-0002).
+- Every frame is a JSON envelope `{type, id, data}`; terminal bytes are base64
+  inside `data`.
+- Control plane (users, machines, token hashes) is one atomic JSON file at
+  `data/control.json`, mode 0600 (ADR-0003).
+- Metrics are **ephemeral**: latest sample + a short in-memory ring per machine.
+  Durable history is Grafana's job via the OTEL collector, which scrapes the
+  server's Prometheus-format `/metrics` endpoint (ADR-0004).
+- Sessions are HS256 JWTs in `HttpOnly` cookies; agent tokens are 32-byte random
+  secrets stored only as SHA-256 hashes (ADR-0005).
+- Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
+  (ADR-0013).
+- Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
+  Windows ConPTY is deferred to v1.1 (ADR-0007).
+
+## Conventions
+
+- **Before every commit run `make check`** (`gofmt`, `go fix`, `go vet`,
+  `go test`); the versioned `.githooks/pre-commit` does this automatically after
+  `make hooks`. Keep code gofmt-clean and modernized with `go fix`.
+- Write modern Go (Go 1.27): `slices`/`maps`/`cmp`, `min`/`max`, range-over-int,
+  `new(val)`, `errors.AsType`, `strings.SplitSeq`, `t.Context()` in tests.
+- Comment only the *why* the code cannot show; keep it to one line.
+- Errors are returned, wrapped with context, and logged once at the boundary.
+- Bound every queue and buffer; drop-oldest rather than grow without limit.
+- Validate at trust boundaries (HTTP input, WS frames, token checks); trust
+  internal calls.
+- Non-trivial logic (parsers, auth, ring buffers, relay) ships with a small
+  table-driven unit test.
+
+## ADR index
+
+| ADR | Decision | Status |
+|-----|----------|--------|
+| [0001](./docs/adr/0001-single-module-two-binaries.md) | Single module, two binaries | Accepted |
+| [0002](./docs/adr/0002-agent-initiated-wss.md) | Agent-initiated outbound WSS | Accepted |
+| [0003](./docs/adr/0003-json-control-store.md) | JSON control store, no SQLite | Accepted |
+| [0004](./docs/adr/0004-ephemeral-metrics-grafana-history.md) | Ephemeral metrics; Grafana owns history | Accepted |
+| [0005](./docs/adr/0005-auth-users-and-machine-tokens.md) | bcrypt users + JWT; per-machine tokens | Accepted |
+| [0006](./docs/adr/0006-embedded-vue-dashboard.md) | Embedded Vue dashboard | Superseded by 0013 |
+| [0007](./docs/adr/0007-terminal-relay.md) | PTY terminal relay, live-only (Windows deferred) | Accepted |
+| [0008](./docs/adr/0008-low-spec-target.md) | Low-spec (NanoPi NEO Air) contract | Accepted |
+| [0009](./docs/adr/0009-tls-termination.md) | LAN HTTP + Cloudflare Tunnel for WAN | Accepted |
+| [0010](./docs/adr/0010-activity-detection.md) | Best-effort activity detection | Deferred |
+| [0011](./docs/adr/0011-project-name-roost.md) | Project name: Roost | Accepted |
+| [0012](./docs/adr/0012-reuse-guionardo-go.md) | Reuse `guionardo/go` (`mid` only) | Accepted |
+| [0013](./docs/adr/0013-plain-html-dashboard.md) | Embedded plain HTML/JS dashboard | Accepted |
+
+## Current status
+
+- Decisions recorded; **no application code yet** beyond the shared protocol
+  draft in `internal/protocol/`.
+- Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
+  automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

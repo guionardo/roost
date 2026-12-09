@@ -1,0 +1,49 @@
+# Especificação do Projeto — Monitoramento e Acesso Remoto em Go
+
+## 1. Objetivo e Premissas
+Construir um sistema próprio de monitoramento e acesso remoto para máquinas da rede local (e potencialmente remotas), composto por:
+- **Agente leve (`agent`)** em **Go** para **Linux**, **Windows** e **macOS** (com suporte a **Android** como fase opcional).
+- **Servidor central + Dashboard (`server`)** em **Go**, compilado em **binário único**, com **armazenamento de controle local (JSON atômico)** e **interface web embutida (`go:embed`)**, sem dependência obrigatória de Node.js em produção.
+
+> Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS).
+
+### Premissas de operação
+- Rodar com **baixo consumo de memória e CPU**, inclusive em hardware modesto ou nós compartilhados com outros serviços.
+- Diferenciar **máquina online/conectada** (agente com conexão ativa/heartbeat recente) de **usuário ativo** (sessão gráfica/tela ativa e atividade recente de teclado e mouse).
+- Priorizar simplicidade de deploy, reconexão automática e observabilidade clara.
+
+---
+
+## 2. Escopo do MVP (v1)
+### Incluído no v1
+- Autenticação local simples (usuário/senha ou token de sessão) e listagem de máquinas registradas.
+- Status de conexão (`online`/`offline`), *last seen* e métrica de atividade do usuário (tempo ocioso / em uso).
+- Coleta de carga de **CPU**, **memória** e **disco**.
+- Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos).
+- Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente).
+- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux, ConPTY no Windows), além da opção de conviver com **SSH direto** quando aplicável.
+
+### Fora do v1 (evitar complexidade e bloat)
+- Suporte a Intel AMT / MPS, broker MQTT interno, modo *multiserver* ou sistema de plugins.
+- Gravação contínua de sessões de tela/vídeo no servidor.
+- Compilação dinâmica de agentes dentro do binário do servidor.
+- Gerenciamento complexo de certificados ACME/Let's Encrypt dentro do binário (preferir TLS direto/certificado local ou *reverse proxy* quando necessário).
+
+---
+
+## 3. Arquitetura Geral
+
+```text
++-----------------------+
+|   Browser (Dashboard)   |
++-----------+-----------+
+            | HTTPS / WSS
+            v
++-----------+-----------+       TLS / WebSocket (outbound do agente)       +-------------------+
+|      Server (Go)      |<------------------------------------------------>|     Agent (Go)    |
+|  - Auth & Sessões     |   - Registro & Heartbeat (JSON/binário)          |  - Collectors OS  |
+|  - Hub em memória     |   - Métricas & Processos                         |  - Idle & Foregr. |
+|  - Relay de Terminal  |   - Sessão PTY/ConPTY (stdin/out/err/resize)     |  - PTY / ConPTY   |
+|  - UI (go:embed)      |                                                  +-------------------+
+|  - Controle JSON      |
++-----------------------+
