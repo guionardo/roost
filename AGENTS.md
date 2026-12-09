@@ -153,8 +153,8 @@ local Chrome instead of Obscura.
 
 ## Current status
 
-- M1 server control plane, M2 agent core and M3 dashboard live view are
+- M1 server control plane, M2 agent core, M3 dashboard and M4 processes are
   implemented; see `ROADMAP.md`.
-- Processes on demand and the terminal relay are not implemented yet.
+- The terminal relay is not implemented yet.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

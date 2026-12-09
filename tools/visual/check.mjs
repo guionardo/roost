@@ -68,6 +68,18 @@ try {
   await page.screenshot({ path: `${out}/03-detail.png` });
 }
 
+const hasProcessButton = await page.evaluate(() => !!document.querySelector(".processes button"));
+if (hasProcessButton) {
+  await page.evaluate(() => document.querySelector(".processes button").click());
+  await page.waitForFunction(() => !!document.querySelector(".ptable, .processes .error"), { timeout: 20000 });
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  try {
+    await page.screenshot({ path: `${out}/04-processes.png`, fullPage: true });
+  } catch {
+    await page.screenshot({ path: `${out}/04-processes.png` });
+  }
+}
+
 await page.close();
 if (process.env.CHROME_PATH) {
   await browser.close();

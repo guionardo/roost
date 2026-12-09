@@ -92,6 +92,24 @@ input::placeholder { color: #6b7a8c; }
 a.row:hover { background: var(--panel-2); }
 .row .num { text-align: right; }
 
+.processes { margin-top: 16px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.section-head h2 { margin: 0; }
+.ptable { max-height: 60vh; overflow: auto; }
+.ptable .prow {
+  display: grid;
+  grid-template-columns: 70px minmax(140px, 1fr) 70px 70px minmax(90px, 1fr);
+  gap: 10px;
+  align-items: center;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+.ptable .prow > * { min-width: 0; }
+.ptable .prow.head { border-top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; position: sticky; top: 0; z-index: 1; }
+.ptable .num { text-align: right; }
+.truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--muted); flex: none; }
 .dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 

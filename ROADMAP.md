@@ -13,8 +13,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M1 | Server control plane | done |
 | M2 | Agent core (collectors, WSS, reconnect) | done |
 | M3 | Dashboard live view | done |
-| M4 | Processes on demand | next |
-| M5 | Terminal relay (Linux/macOS) | planned |
+| M4 | Processes on demand | done |
+| M5 | Terminal relay (Linux/macOS) | next |
 | M6 | Machine management and hardening | planned |
 | M7 | OTEL/Grafana integration | planned |
 | M8 | Packaging and deployment | planned |
@@ -68,12 +68,13 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 
 **Exit:** LAN browser can log in and watch machines update with no build step.
 
-## M4 — Processes on demand
+## M4 — Processes on demand (done)
 
-- [ ] `get_processes` request/response with correlation IDs
-- [ ] Agent process collector, top-N by CPU
-- [ ] Server pending-response map with timeout
-- [ ] Dashboard process table, fetched on demand
+- [x] `get_processes` request/response with correlation IDs
+- [x] Agent process collector, top-N by CPU (two-sample 200 ms window)
+- [x] Server pending-response map with timeout
+- [x] Dashboard process table, fetched on demand
+- [x] Hub/collector tests and a process screenshot in the visual check
 
 **Exit:** clicking a machine lists its processes without periodic cost.
 

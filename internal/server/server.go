@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -50,6 +52,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("DELETE /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineDelete)))
 	s.mux.Handle("GET /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineGet)))
+	s.mux.Handle("GET /api/machines/{id}/processes", s.Auth.Require(http.HandlerFunc(s.handleProcesses)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
 	static, err := fs.Sub(web.FS, "static")
@@ -125,6 +128,40 @@ func (s *Server) handleMachineGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+}
+
+func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	found := false
+	for _, m := range s.Store.Machines() {
+		if m.ID == id {
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	procs, err := s.Hub.RequestProcesses(ctx, id, 5*time.Second)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrAgentOffline):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
+		case errors.Is(err, ErrProcessTimeout), errors.Is(err, context.DeadlineExceeded):
+			writeJSON(w, http.StatusGatewayTimeout, map[string]string{"error": "agent timeout"})
+		default:
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "process request failed"})
+		}
+		return
+	}
+	if procs == nil {
+		procs = []protocol.Process{}
+	}
+	writeJSON(w, http.StatusOK, procs)
 }
 
 func (s *Server) handleMachineDelete(w http.ResponseWriter, r *http.Request) {
@@ -222,6 +259,11 @@ func (s *Server) agentReader(ac *agentConn) {
 			if protocol.Into(env, &metrics) == nil {
 				s.Hub.UpdateMetrics(ac.MachineID, metrics)
 				s.Store.Touch(ac.MachineID)
+			}
+		case protocol.TypeProcesses:
+			var procs []protocol.Process
+			if protocol.Into(env, &procs) == nil {
+				s.Hub.deliverProcesses(env.ID, procs)
 			}
 		}
 	}

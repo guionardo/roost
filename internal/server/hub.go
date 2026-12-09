@@ -1,6 +1,10 @@
 package server
 
 import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
 	"slices"
 	"sync"
 	"time"
@@ -8,6 +12,11 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/guionardo/roost/internal/protocol"
+)
+
+var (
+	ErrAgentOffline   = errors.New("agent offline")
+	ErrProcessTimeout = errors.New("agent did not answer in time")
 )
 
 type agentConn struct {
@@ -48,6 +57,7 @@ type Hub struct {
 	mu      sync.RWMutex
 	agents  map[string]*agentConn
 	state   map[string]*machineState
+	pending map[string]chan []protocol.Process
 	ringCap int
 }
 
@@ -58,6 +68,7 @@ func NewHub(ringCap int) *Hub {
 	return &Hub{
 		agents:  map[string]*agentConn{},
 		state:   map[string]*machineState{},
+		pending: map[string]chan []protocol.Process{},
 		ringCap: ringCap,
 	}
 }
@@ -139,6 +150,13 @@ func (h *Hub) Get(machineID string) (State, bool) {
 	}, true
 }
 
+func (h *Hub) IsOnline(machineID string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	st := h.state[machineID]
+	return st != nil && st.Online
+}
+
 // Send queues a frame for a connected agent. It never blocks.
 func (h *Hub) Send(machineID string, msg []byte) bool {
 	h.mu.RLock()
@@ -155,4 +173,50 @@ func (h *Hub) Send(machineID string, msg []byte) bool {
 	default:
 		return false
 	}
+}
+
+// RequestProcesses asks an agent for its process list and waits for the
+// correlated reply (or a timeout).
+func (h *Hub) RequestProcesses(ctx context.Context, machineID string, ttl time.Duration) ([]protocol.Process, error) {
+	id := newRequestID()
+	ch := make(chan []protocol.Process, 1)
+	h.mu.Lock()
+	h.pending[id] = ch
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.pending, id)
+		h.mu.Unlock()
+	}()
+
+	if !h.Send(machineID, protocol.Marshal(protocol.TypeGetProcs, id, protocol.ProcessRequest{Limit: 100})) {
+		return nil, ErrAgentOffline
+	}
+
+	timer := time.NewTimer(ttl)
+	defer timer.Stop()
+	select {
+	case procs := <-ch:
+		return procs, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, ErrProcessTimeout
+	}
+}
+
+func (h *Hub) deliverProcesses(id string, procs []protocol.Process) {
+	h.mu.Lock()
+	ch := h.pending[id]
+	delete(h.pending, id)
+	h.mu.Unlock()
+	if ch != nil {
+		ch <- procs
+	}
+}
+
+func newRequestID() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }

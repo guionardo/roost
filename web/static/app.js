@@ -31,6 +31,7 @@ const api = {
   logout: () => request("/api/logout", { method: "POST" }),
   machines: () => request("/api/machines"),
   machine: (id) => request("/api/machines/" + encodeURIComponent(id)),
+  processes: (id) => request("/api/machines/" + encodeURIComponent(id) + "/processes"),
 };
 
 function h(tag, attributes = {}, ...children) {
@@ -330,6 +331,64 @@ function detail(m) {
   return h("div", {}, cards, spark);
 }
 
+let processState = { machineId: null, loading: false, error: null, items: null };
+
+function processTable(items) {
+  const head = h(
+    "div",
+    { class: "prow head" },
+    h("span", {}, "PID"),
+    h("span", {}, "Name"),
+    h("span", { class: "num" }, "CPU"),
+    h("span", { class: "num" }, "Mem"),
+    h("span", {}, "User"),
+  );
+  const rows = items.map((p) =>
+    h(
+      "div",
+      { class: "prow" },
+      h("span", { class: "muted num" }, p.pid),
+      h("span", { class: "truncate" }, p.name || "—"),
+      h("span", { class: "num" }, `${(p.cpu || 0).toFixed(1)}%`),
+      h("span", { class: "num" }, `${(p.mem || 0).toFixed(1)}%`),
+      h("span", { class: "muted truncate" }, p.user || "—"),
+    ),
+  );
+  return h("div", { class: "table ptable" }, head, ...rows);
+}
+
+function renderProcesses(box, id) {
+  const state = processState;
+  const button = h(
+    "button",
+    { onClick: () => loadProcesses(box, id), disabled: state.loading },
+    state.loading ? "Loading…" : state.items ? "Refresh" : "Load processes",
+  );
+  let body;
+  if (state.error) body = h("p", { class: "error" }, state.error);
+  else if (state.loading) body = h("p", { class: "muted" }, "Collecting processes…");
+  else if (state.items && state.items.length) body = processTable(state.items);
+  else if (state.items) body = h("p", { class: "muted" }, "No processes returned.");
+  else body = h("p", { class: "muted" }, "Fetched on demand to keep agents idle.");
+  box.replaceChildren(
+    h("div", { class: "card" }, h("div", { class: "section-head" }, h("h2", {}, "Processes"), button), body),
+  );
+}
+
+async function loadProcesses(box, id) {
+  processState.loading = true;
+  processState.error = null;
+  renderProcesses(box, id);
+  try {
+    processState.items = await api.processes(id);
+  } catch (error) {
+    processState.error = error.message;
+  } finally {
+    processState.loading = false;
+    renderProcesses(box, id);
+  }
+}
+
 function renderList() {
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   render(
@@ -356,8 +415,12 @@ function renderList() {
 }
 
 function renderDetail(id) {
+  if (processState.machineId !== id) {
+    processState = { machineId: id, loading: false, error: null, items: null };
+  }
   const title = h("h1", {}, "Machine");
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
+  const processes = h("div", { class: "processes" });
   render(
     h(
       "div",
@@ -370,9 +433,11 @@ function renderDetail(id) {
         h("div", { class: "page-head" }, title),
         errorBox(),
         content,
+        processes,
       ),
     ),
   );
+  renderProcesses(processes, id);
   startPolling(async () => {
     const m = await api.machine(id);
     clearError();

@@ -53,6 +53,10 @@ type Process struct {
 	User string  `json:"user"`
 }
 
+type ProcessRequest struct {
+	Limit int `json:"limit"`
+}
+
 // MachineView is a machine as shown to the dashboard: stored identity plus live
 // state merged in by the server.
 type MachineView struct {

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -94,12 +95,20 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 	}
 	defer conn.Close()
 
+	var writeMu sync.Mutex
+	write := func(typ, id string, v any) error {
+		writeMu.Lock()
+		defer writeMu.Unlock()
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		return conn.WriteMessage(websocket.TextMessage, protocol.Marshal(typ, id, v))
+	}
+
 	reg := a.register()
-	if err := writeJSON(conn, protocol.TypeRegister, reg); err != nil {
+	if err := write(protocol.TypeRegister, "", reg); err != nil {
 		return true, err
 	}
 	slog.Info("connected", "hostname", reg.Hostname, "os", reg.OS, "arch", reg.Arch)
-	if err := writeJSON(conn, protocol.TypeMetrics, collectMetricsBlocking()); err != nil {
+	if err := write(protocol.TypeMetrics, "", collectMetricsBlocking()); err != nil {
 		return true, err
 	}
 
@@ -108,13 +117,28 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 	metrics := time.NewTicker(a.cfg.Metrics)
 	defer metrics.Stop()
 
-	readErr := make(chan error, 1)
+	readErrCh := make(chan error, 1)
 	go func() {
 		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
-				readErr <- err
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				readErrCh <- err
 				return
 			}
+			env, err := protocol.Decode(data)
+			if err != nil {
+				continue
+			}
+			if env.Type != protocol.TypeGetProcs {
+				continue
+			}
+			var req protocol.ProcessRequest
+			_ = protocol.Into(env, &req)
+			limit := req.Limit
+			if limit <= 0 || limit > 500 {
+				limit = 100
+			}
+			_ = write(protocol.TypeProcesses, env.ID, collectProcesses(limit))
 		}
 	}()
 
@@ -122,14 +146,14 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		select {
 		case <-ctx.Done():
 			return true, ctx.Err()
-		case err := <-readErr:
+		case err := <-readErrCh:
 			return true, err
 		case <-heartbeat.C:
-			if err := writeJSON(conn, protocol.TypeHeartbeat, struct{}{}); err != nil {
+			if err := write(protocol.TypeHeartbeat, "", struct{}{}); err != nil {
 				return true, err
 			}
 		case <-metrics.C:
-			if err := writeJSON(conn, protocol.TypeMetrics, collectMetrics()); err != nil {
+			if err := write(protocol.TypeMetrics, "", collectMetrics()); err != nil {
 				return true, err
 			}
 		}
@@ -145,9 +169,4 @@ func (a *Agent) register() protocol.Register {
 		Version:    a.cfg.Version,
 		HardwareID: a.hardware,
 	}
-}
-
-func writeJSON(conn *websocket.Conn, typ string, v any) error {
-	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-	return conn.WriteMessage(websocket.TextMessage, protocol.Marshal(typ, "", v))
 }
