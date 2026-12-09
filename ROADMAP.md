@@ -17,7 +17,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M5 | Terminal relay (Linux/macOS) | done |
 | M6 | Machine management and hardening | done |
 | M7 | OTEL/Grafana integration | done |
-| M8 | Packaging and deployment | next |
+| M8 | Packaging and deployment | done |
 | — | Deferred backlog | deferred |
 
 Measured so far: armv7 server binary **7.1 MB**; host RSS **~15 MB** while
@@ -109,15 +109,17 @@ Windows ConPTY stays deferred.
 
 **Exit:** durable history visible in Grafana, alerts firing.
 
-## M8 — Packaging and deployment (next)
+## M8 — Packaging and deployment (done)
 
 - [x] systemd units for server and agent (`deploy/nanopi/`)
 - [x] Deploy notes and live install on the NanoPi NEO Air
-- [ ] Cloudflare Tunnel docs for WAN (ADR-0009)
-- [ ] Release builds: armv7 server; linux/darwin/windows agents
-- [ ] One-command agent install
+- [x] Cloudflare Tunnel docs for WAN (`deploy/cloudflare-tunnel/`, ADR-0009)
+- [x] Release builds: `make release` + tag-driven GitHub workflow
+- [x] One-command agent install: `deploy/install-agent.sh` / `.ps1`
 
 **Exit:** reproducible deploy on the board and one-command agent install.
+
+**v1 scope complete.** Remaining work is in the deferred backlog.
 
 ## Deferred backlog
 
@@ -132,19 +134,22 @@ Windows ConPTY stays deferred.
 - [-] Session recording (out of v1 scope)
 - [-] Per-machine terminal allowlist
 - [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
-- [-] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics` and the dashboard
 - [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
+- [-] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics` and the dashboard
 - [-] Dashboard live updates over WebSocket instead of 5 s polling
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
 - [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
-- [-] Vendor xterm.js and add the `make vendor-web` target referenced in AGENTS.md
+- [-] Firewall/authenticate the `:9091` metrics endpoint (currently unauthenticated on the LAN)
+- [-] Admin password change/rotation flow (bootstrap-only; password stored root-only on the host)
+- [-] Persist login rate-limit state across restarts and resolve the real client IP behind non-Cloudflare proxies
+- [-] Run server and agent under dedicated non-root users; keep agent tokens out of process arguments
+- [-] Multi-user accounts and roles (single admin today; any authenticated user can control any machine)
 - [-] Project README with quickstart and deployment notes
 - [-] Add `govulncheck` and `golangci-lint` (modernize) to `make check`
 - [-] Pre-commit hook: detect `go fix` changes to untracked Go files
 - [-] Run the visual check in CI, with Chrome as a reference renderer
-- [-] Measure server RSS on the actual NanoPi NEO Air (armv7 only cross-compiled so far)
+- [-] Measure server RSS on the NanoPi under load
 - [-] Validate the control-store flush interval against eMMC/SD endurance
-- [-] Test `mid` hardware ID on real armv7 hardware
 - [-] Test cross-built agents on real Windows and macOS hosts
 - [-] Rename the checkout directory from `mesh-lab` to `roost`
 

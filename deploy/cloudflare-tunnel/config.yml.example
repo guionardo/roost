@@ -1,0 +1,7 @@
+tunnel: REPLACE_TUNNEL_ID
+credentials-file: /etc/cloudflared/REPLACE_TUNNEL_ID.json
+
+ingress:
+  - hostname: roost.example.com
+    service: http://127.0.0.1:8080
+  - service: http_status:404

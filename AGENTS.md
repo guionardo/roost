@@ -30,7 +30,7 @@ internal/server/   control plane: auth, control store, hub, HTTP, terminal relay
 internal/agent/    collectors, activity detection, PTY, WSS client
 web/               dashboard asset package (embed.go)
 web/static/        plain HTML/JS/CSS + vendored xterm.js, embedded with go:embed
-deploy/            Prometheus/Grafana manifests for the k3s stack
+deploy/            systemd units, installers, Cloudflare and metrics assets
 docs/adr/          architecture decision records
 ```
 
@@ -48,6 +48,7 @@ go test ./...
 
 make check          # gofmt + go fix + go vet + go test (the pre-commit gate)
 make hooks          # enable the versioned hook: git config core.hooksPath .githooks
+make release VERSION=v0.1.0  # cross-build dist/ binaries + SHA256SUMS
 
 # no dashboard build step: plain static assets embedded via go:embed
 # refresh vendored xterm.js when needed
@@ -157,7 +158,8 @@ Obscura renders xterm but does not deliver live PTY output.
 
 ## Current status
 
-- M1–M7 are implemented and live on the NanoPi; see `ROADMAP.md`.
-- M8 remains: Cloudflare Tunnel docs, release builds and a one-command installer.
+- M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi;
+  see `ROADMAP.md`.
+- Remaining work lives in the deferred backlog.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

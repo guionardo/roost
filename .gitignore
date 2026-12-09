@@ -9,6 +9,7 @@
 /roost
 /roost-agent
 *.exe
+/dist/
 
 # logs
 *.log

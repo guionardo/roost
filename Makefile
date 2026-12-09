@@ -1,8 +1,12 @@
 GO ?= go
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+DIST ?= dist
+LDFLAGS := -s -w -X main.version=$(VERSION)
 XTERM_VERSION ?= 6.0.0
 FIT_VERSION ?= 0.11.0
+SHA256 := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo "shasum -a 256")
 
-.PHONY: fmt fix vet test check build armv7 hooks visual vendor-web
+.PHONY: fmt fix vet test check build armv7 hooks visual vendor-web release
 
 fmt:            ## Format all Go code
 	gofmt -w .
@@ -39,3 +43,17 @@ vendor-web:     ## Refresh vendored xterm.js assets
 	curl -fsSL -o web/static/vendor/addon-fit.js https://cdn.jsdelivr.net/npm/@xterm/addon-fit@$(FIT_VERSION)/lib/addon-fit.js
 	curl -fsSL -o web/static/vendor/xterm-LICENSE https://cdn.jsdelivr.net/npm/@xterm/xterm@$(XTERM_VERSION)/LICENSE
 	curl -fsSL -o web/static/vendor/addon-fit-LICENSE https://cdn.jsdelivr.net/npm/@xterm/addon-fit@$(FIT_VERSION)/LICENSE
+
+release:        ## Cross-build release binaries + SHA256SUMS into dist/
+	rm -rf $(DIST)
+	mkdir -p $(DIST)
+	GOOS=linux GOARCH=arm GOARM=7 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost_linux_armv7 ./cmd/server
+	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost_linux_amd64 ./cmd/server
+	GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_linux_amd64 ./cmd/agent
+	GOOS=linux GOARCH=arm GOARM=7 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_linux_armv7 ./cmd/agent
+	GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_arm64 ./cmd/agent
+	GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_amd64 ./cmd/agent
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_windows_amd64.exe ./cmd/agent
+	cd $(DIST) && $(SHA256) * > SHA256SUMS
+	@echo "release $(VERSION) ready in $(DIST)/"
+	@ls -lh $(DIST)
