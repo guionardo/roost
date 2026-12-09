@@ -321,7 +321,8 @@ function detail(m) {
       "Status",
       badge(m.online),
       h("p", { class: "muted" }, "last seen " + relTime(m.last_seen)),
-      h("p", { class: "muted" }, "uptime " + fmtUptime(met.uptime_seconds)),
+      h("p", { class: "muted" }, "host up " + fmtUptime(met.uptime_seconds)),
+      h("p", { class: "muted" }, "agent up " + fmtUptime(met.agent_uptime_seconds)),
     ),
     card("CPU", met.cpu != null ? fmtPct(met.cpu) : "—", h("p", { class: "muted" }, "current usage")),
     card(

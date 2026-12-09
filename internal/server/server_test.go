@@ -76,12 +76,15 @@ func TestMetricsHandlerIncludesUptime(t *testing.T) {
 		t.Fatalf("AddMachine: %v", err)
 	}
 	srv := New(store)
-	srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{UptimeSeconds: 1234})
+	srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{UptimeSeconds: 1234, AgentUptimeSeconds: 567})
 
 	rec := httptest.NewRecorder()
 	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	body := rec.Body.String()
 	if !strings.Contains(body, "roost_uptime_seconds") || !strings.Contains(body, " 1234") {
 		t.Fatalf("uptime metric missing:\n%s", body)
+	}
+	if !strings.Contains(body, "roost_agent_uptime_seconds") || !strings.Contains(body, " 567") {
+		t.Fatalf("agent uptime metric missing:\n%s", body)
 	}
 }

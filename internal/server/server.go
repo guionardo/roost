@@ -424,6 +424,7 @@ func (s *Server) MetricsHandler() http.Handler {
 		fmt.Fprintln(w, "# TYPE roost_disk_used_bytes gauge")
 		fmt.Fprintln(w, "# TYPE roost_disk_total_bytes gauge")
 		fmt.Fprintln(w, "# TYPE roost_uptime_seconds gauge")
+		fmt.Fprintln(w, "# TYPE roost_agent_uptime_seconds gauge")
 		fmt.Fprintln(w, "# TYPE roost_idle_seconds gauge")
 
 		for _, m := range s.Store.Machines() {
@@ -448,6 +449,7 @@ func (s *Server) MetricsHandler() http.Handler {
 			fmt.Fprintf(w, "roost_disk_used_bytes{%s} %d\n", labels, mm.DiskUsed)
 			fmt.Fprintf(w, "roost_disk_total_bytes{%s} %d\n", labels, mm.DiskTotal)
 			fmt.Fprintf(w, "roost_uptime_seconds{%s} %d\n", labels, mm.UptimeSeconds)
+			fmt.Fprintf(w, "roost_agent_uptime_seconds{%s} %d\n", labels, mm.AgentUptimeSeconds)
 			if mm.IdleSeconds >= 0 {
 				fmt.Fprintf(w, "roost_idle_seconds{%s} %g\n", labels, mm.IdleSeconds)
 			}

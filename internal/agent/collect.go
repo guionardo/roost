@@ -12,6 +12,8 @@ import (
 	"github.com/guionardo/roost/internal/protocol"
 )
 
+var agentStarted = time.Now()
+
 // collectMetrics samples CPU since the previous call (gopsutil keeps state).
 func collectMetrics() protocol.Metrics {
 	percent, _ := cpu.Percent(0, false)
@@ -44,5 +46,6 @@ func buildMetrics(percent []float64) protocol.Metrics {
 	if up, err := host.Uptime(); err == nil {
 		m.UptimeSeconds = up
 	}
+	m.AgentUptimeSeconds = uint64(time.Since(agentStarted).Seconds())
 	return m
 }

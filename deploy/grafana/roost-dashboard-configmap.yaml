@@ -96,7 +96,10 @@ data:
           "title": "Uptime",
           "datasource": {"type": "prometheus", "uid": "$datasource"},
           "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
-          "targets": [{"refId": "A", "expr": "roost_uptime_seconds", "legendFormat": "{{name}}"}],
+          "targets": [
+            {"refId": "A", "expr": "roost_uptime_seconds", "legendFormat": "host {{name}}"},
+            {"refId": "B", "expr": "roost_agent_uptime_seconds", "legendFormat": "agent {{name}}"}
+          ],
           "fieldConfig": {"defaults": {"unit": "s"}}
         },
         {
