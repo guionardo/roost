@@ -1,0 +1,123 @@
+package protocol
+
+import "encoding/json"
+
+// Envelope is the single frame shape on every WebSocket in the system.
+type Envelope struct {
+	Type string          `json:"type"`
+	ID   string          `json:"id,omitempty"`
+	Data json.RawMessage `json:"data,omitempty"`
+}
+
+const (
+	TypeRegister   = "register"
+	TypeHeartbeat  = "heartbeat"
+	TypeMetrics    = "metrics"
+	TypeProcesses  = "processes"
+	TypeAck        = "ack"
+	TypeError      = "error"
+	TypeGetMetrics = "get_metrics"
+	TypeGetProcs   = "get_processes"
+	TypeTermOpen   = "term_open"
+	TypeTermData   = "term_data"
+	TypeTermResize = "term_resize"
+	TypeTermClose  = "term_close"
+	TypeTermExit   = "term_exit"
+)
+
+type Register struct {
+	MachineID  string `json:"machine_id"`
+	Hostname   string `json:"hostname"`
+	OS         string `json:"os"`
+	Arch       string `json:"arch"`
+	Version    string `json:"version"`
+	HardwareID string `json:"hardware_id,omitempty"`
+}
+
+type Metrics struct {
+	CPU         float64 `json:"cpu"`
+	MemUsed     uint64  `json:"mem_used"`
+	MemTotal    uint64  `json:"mem_total"`
+	DiskUsed    uint64  `json:"disk_used"`
+	DiskTotal   uint64  `json:"disk_total"`
+	IdleSeconds float64 `json:"idle_seconds"`
+	Foreground  string  `json:"foreground"`
+	TS          int64   `json:"ts"`
+}
+
+type Process struct {
+	PID  int32   `json:"pid"`
+	Name string  `json:"name"`
+	CPU  float64 `json:"cpu"`
+	Mem  float32 `json:"mem"`
+	User string  `json:"user"`
+}
+
+// MachineView is a machine as shown to the dashboard: stored identity plus live
+// state merged in by the server.
+type MachineView struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Hostname string   `json:"hostname"`
+	OS       string   `json:"os"`
+	Arch     string   `json:"arch"`
+	Version  string   `json:"version"`
+	Online   bool     `json:"online"`
+	LastSeen int64    `json:"last_seen"`
+	Metrics  *Metrics `json:"metrics,omitempty"`
+}
+
+type TermOpen struct {
+	SessionID string `json:"session_id"`
+	Cols      uint16 `json:"cols"`
+	Rows      uint16 `json:"rows"`
+}
+
+type TermData struct {
+	SessionID string `json:"session_id"`
+	Data      []byte `json:"data"`
+}
+
+type TermResize struct {
+	SessionID string `json:"session_id"`
+	Cols      uint16 `json:"cols"`
+	Rows      uint16 `json:"rows"`
+}
+
+type TermExit struct {
+	SessionID string `json:"session_id"`
+	Code      int    `json:"code"`
+}
+
+func Marshal(typ, id string, v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil
+	}
+	out, err := json.Marshal(Envelope{Type: typ, ID: id, Data: b})
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func MarshalRaw(typ, id string, data []byte) []byte {
+	out, err := json.Marshal(Envelope{Type: typ, ID: id, Data: data})
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+func Decode(data []byte) (Envelope, error) {
+	var e Envelope
+	err := json.Unmarshal(data, &e)
+	return e, err
+}
+
+func Into[T any](e Envelope, into *T) error {
+	if len(e.Data) == 0 {
+		return nil
+	}
+	return json.Unmarshal(e.Data, into)
+}

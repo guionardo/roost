@@ -1,0 +1,23 @@
+#!/bin/sh
+# Pre-commit gate: code must be formatted, modernized (go fix is a no-op),
+# vet-clean and tested.
+set -eu
+
+cd "$(git rev-parse --show-toplevel)"
+
+if out=$(gofmt -l .) && [ -n "$out" ]; then
+	echo "gofmt needed:"
+	echo "$out"
+	echo "run: make fmt"
+	exit 1
+fi
+
+go fix ./...
+if ! git diff --quiet -- '*.go'; then
+	echo "go fix changed Go files; run 'make fix' and stage the result:"
+	git diff --stat -- '*.go'
+	exit 1
+fi
+
+go vet ./...
+go test ./...

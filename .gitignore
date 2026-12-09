@@ -1,0 +1,14 @@
+# local tool and editor state
+.commandcode/
+.vscode/
+
+# runtime data
+/data/
+
+# built binaries
+/roost
+/roost-agent
+*.exe
+
+# logs
+*.log

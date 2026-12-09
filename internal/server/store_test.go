@@ -1,0 +1,108 @@
+package server
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/guionardo/roost/internal/protocol"
+)
+
+func openTemp(t *testing.T) (*Store, string) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "control.json")
+	s, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Flush() })
+	return s, path
+}
+
+func TestStoreUsersAndMachines(t *testing.T) {
+	s, path := openTemp(t)
+
+	created, err := s.EnsureUser("admin", "secret")
+	if err != nil || !created {
+		t.Fatalf("EnsureUser: created=%v err=%v", created, err)
+	}
+	if again, err := s.EnsureUser("admin", "other"); err != nil || again {
+		t.Fatalf("EnsureUser duplicate: created=%v err=%v", again, err)
+	}
+	if !s.CheckUser("admin", "secret") {
+		t.Fatal("CheckUser should accept valid password")
+	}
+	if s.CheckUser("admin", "wrong") {
+		t.Fatal("CheckUser should reject wrong password")
+	}
+
+	m, token, err := s.AddMachine("box-1")
+	if err != nil || token == "" || m.ID == "" {
+		t.Fatalf("AddMachine: %+v token=%q err=%v", m, token, err)
+	}
+	got, ok := s.MachineByToken(token)
+	if !ok || got.ID != m.ID {
+		t.Fatalf("MachineByToken: ok=%v got=%+v", ok, got)
+	}
+	if _, ok := s.MachineByToken("nope"); ok {
+		t.Fatal("MachineByToken should reject unknown token")
+	}
+
+	s.UpdateAgent(m.ID, protocol.Register{
+		MachineID: m.ID, Hostname: "box", OS: "linux", Arch: "arm", Version: "1.0",
+	})
+	if err := s.Flush(); err != nil {
+		t.Fatalf("Flush: %v", err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read store: %v", err)
+	}
+	if strings.Contains(string(raw), token) {
+		t.Fatal("plaintext token must not be persisted")
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	if !reopened.CheckUser("admin", "secret") {
+		t.Fatal("user should survive reopen")
+	}
+	var found *Machine
+	for _, mm := range reopened.Machines() {
+		if mm.ID == m.ID {
+			found = new(mm)
+		}
+	}
+	if found == nil || found.Hostname != "box" || found.LastSeen == 0 {
+		t.Fatalf("machine not persisted correctly: %+v", found)
+	}
+
+	ok, err = reopened.RemoveMachine(m.ID)
+	if err != nil || !ok {
+		t.Fatalf("RemoveMachine: ok=%v err=%v", ok, err)
+	}
+	if len(reopened.Machines()) != 0 {
+		t.Fatal("machine should be removed")
+	}
+}
+
+func TestStoreJWTSecretIsStable(t *testing.T) {
+	s, path := openTemp(t)
+	first := string(s.JWTSecret())
+	if len(first) == 0 {
+		t.Fatal("jwt secret should be generated")
+	}
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	if string(reopened.JWTSecret()) != first {
+		t.Fatal("jwt secret should be stable across restarts")
+	}
+}
