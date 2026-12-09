@@ -52,6 +52,18 @@ await page.waitForFunction(() => !!document.querySelector(".table, .empty"), { t
 await new Promise((resolve) => setTimeout(resolve, 1500));
 await page.screenshot({ path: `${out}/02-list.png` });
 
+const hasAddButton = await page.evaluate(() => {
+  const button = Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Add machine");
+  if (!button) return false;
+  button.click();
+  return true;
+});
+if (hasAddButton) {
+  await page.waitForSelector(".modal-panel.narrow form", { timeout: 10000 });
+  await page.screenshot({ path: `${out}/02b-add-machine.png` });
+  await page.evaluate(() => document.querySelector(".modal")?.remove());
+}
+
 const href = await page.evaluate(() => {
   const row = document.querySelector("a.row");
   return row ? row.getAttribute("href") : null;

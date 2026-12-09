@@ -18,6 +18,9 @@ import (
 	"github.com/guionardo/roost/web"
 )
 
+// Version is stamped at build time by main.
+var Version = "dev"
+
 type Server struct {
 	Store    *Store
 	Hub      *Hub
@@ -49,12 +52,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/login", s.Auth.Login)
 	s.mux.HandleFunc("POST /api/logout", s.Auth.Logout)
+	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.Handle("GET /api/me", s.Auth.Require(http.HandlerFunc(s.Auth.Me)))
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("DELETE /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineDelete)))
 	s.mux.Handle("GET /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineGet)))
 	s.mux.Handle("GET /api/machines/{id}/processes", s.Auth.Require(http.HandlerFunc(s.handleProcesses)))
+	s.mux.Handle("POST /api/machines/{id}/token", s.Auth.Require(http.HandlerFunc(s.handleRegenerateToken)))
 	s.mux.Handle("GET /api/machines/{id}/terminal", s.Auth.Require(http.HandlerFunc(s.handleTerminal)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
@@ -280,7 +285,27 @@ func (s *Server) handleMachineDelete(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
+	s.Hub.Disconnect(id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleRegenerateToken(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	token, ok, err := s.Store.RegenerateToken(id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "regenerate failed"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	s.Hub.Disconnect(id)
+	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": Version})
 }
 
 func (s *Server) handleAgentWS(w http.ResponseWriter, r *http.Request) {

@@ -197,6 +197,16 @@ func (h *Hub) Send(machineID string, msg []byte) bool {
 	}
 }
 
+// Disconnect closes the active agent connection for a machine.
+func (h *Hub) Disconnect(machineID string) {
+	h.mu.RLock()
+	ac := h.agents[machineID]
+	h.mu.RUnlock()
+	if ac != nil {
+		ac.Close()
+	}
+}
+
 // RequestProcesses asks an agent for its process list and waits for the
 // correlated reply (or a timeout).
 func (h *Hub) RequestProcesses(ctx context.Context, machineID string, ttl time.Duration) ([]protocol.Process, error) {

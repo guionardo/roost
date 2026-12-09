@@ -195,6 +195,25 @@ func (s *Store) RemoveMachine(id string) (bool, error) {
 	return false, nil
 }
 
+// RegenerateToken replaces a machine's token and returns the new plaintext.
+func (s *Store) RegenerateToken(id string) (string, bool, error) {
+	token, err := randomB64(32)
+	if err != nil {
+		return "", false, err
+	}
+	h := hashToken(token)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Machines {
+		if s.data.Machines[i].ID == id {
+			s.data.Machines[i].TokenHash = h
+			s.dirty = true
+			return token, true, s.saveLocked()
+		}
+	}
+	return "", false, nil
+}
+
 // UpdateAgent records agent-reported identity and marks last_seen. It does not
 // write to disk; the debounced flush persists it.
 func (s *Store) UpdateAgent(id string, reg protocol.Register) {

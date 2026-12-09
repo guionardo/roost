@@ -115,6 +115,11 @@ a.row:hover { background: var(--panel-2); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .modal-body { height: min(70vh, 640px); background: #0b0f14; padding: 8px; }
 .modal-body .xterm { height: 100%; }
+.modal-panel.narrow { width: min(460px, 100%); }
+.modal-body.form { height: auto; display: flex; flex-direction: column; gap: 10px; }
+.token { display: block; padding: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; word-break: break-all; font-family: ui-monospace, monospace; }
+.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+button.danger { border-color: var(--danger); color: var(--danger); }
 
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--muted); flex: none; }
 .dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }

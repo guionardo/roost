@@ -15,8 +15,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M3 | Dashboard live view | done |
 | M4 | Processes on demand | done |
 | M5 | Terminal relay (Linux/macOS) | done |
-| M6 | Machine management and hardening | next |
-| M7 | OTEL/Grafana integration | planned |
+| M6 | Machine management and hardening | done |
+| M7 | OTEL/Grafana integration | next |
 | M8 | Packaging and deployment | planned |
 | — | Deferred backlog | deferred |
 
@@ -89,12 +89,13 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 **Exit:** interactive shell from the dashboard; relay has a unit test.
 Windows ConPTY stays deferred.
 
-## M6 — Machine management and hardening
+## M6 — Machine management and hardening (done)
 
-- [ ] Create-machine UI (token shown once), delete/regenerate token
-- [ ] Login rate limiting, request size limits, timeouts
-- [ ] Decide per-machine terminal authorization (currently any user)
-- [ ] Health endpoint and version stamping
+- [x] Create-machine UI (token shown once), delete/regenerate token
+- [x] Regenerate/delete disconnect the current agent immediately
+- [x] Login rate limiting (5 failures/min/IP), request size limits, idle timeout
+- [x] Terminal authorization decided: any authenticated user (ADR-0007)
+- [x] `/healthz` and build-time version stamping
 
 **Exit:** operator can provision and revoke machines end-to-end.
 
@@ -123,6 +124,9 @@ Windows ConPTY stays deferred.
 - [-] Agent self-update (`guionardo/go/release` embed blocker, ADR-0012)
 - [-] Android agent
 - [-] Multiple terminal sessions per machine
+- [-] Friendly "terminal busy" message when a second session is attempted
+- [-] Terminal reconnect/resume after a browser or network drop
+- [-] Investigate Obscura's missing PTY/WebSocket output (terminal CI needs Chrome)
 - [-] Session recording (out of v1 scope)
 - [-] Per-machine terminal allowlist
 - [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options

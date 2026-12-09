@@ -32,6 +32,9 @@ const api = {
   machines: () => request("/api/machines"),
   machine: (id) => request("/api/machines/" + encodeURIComponent(id)),
   processes: (id) => request("/api/machines/" + encodeURIComponent(id) + "/processes"),
+  createMachine: (name) => request("/api/machines", { method: "POST", body: JSON.stringify({ name }) }),
+  deleteMachine: (id) => request("/api/machines/" + encodeURIComponent(id), { method: "DELETE" }),
+  regenerateToken: (id) => request("/api/machines/" + encodeURIComponent(id) + "/token", { method: "POST" }),
 };
 
 function h(tag, attributes = {}, ...children) {
@@ -390,6 +393,105 @@ async function loadProcesses(box, id) {
   }
 }
 
+function showToken(name, token) {
+  const modal = h(
+    "div",
+    { class: "modal" },
+    h(
+      "div",
+      { class: "modal-panel narrow" },
+      h(
+        "div",
+        { class: "modal-head" },
+        h("strong", {}, `Token for ${name}`),
+        h("button", { class: "ghost", onClick: () => modal.remove() }, "Close"),
+      ),
+      h(
+        "div",
+        { class: "modal-body form" },
+        h("p", { class: "muted" }, "Copy this token now. It is shown only once."),
+        h("code", { class: "token" }, token),
+        h(
+          "button",
+          {
+            class: "primary",
+            onClick: async () => {
+              try {
+                await navigator.clipboard.writeText(token);
+              } catch {}
+            },
+          },
+          "Copy",
+        ),
+      ),
+    ),
+  );
+  document.body.append(modal);
+}
+
+function openAddMachine() {
+  const input = h("input", { name: "name", placeholder: "machine name", required: true, autofocus: true });
+  const error = h("p", { class: "error", hidden: true });
+  const modal = h(
+    "div",
+    { class: "modal" },
+    h(
+      "div",
+      { class: "modal-panel narrow" },
+      h(
+        "div",
+        { class: "modal-head" },
+        h("strong", {}, "Add machine"),
+        h("button", { class: "ghost", onClick: () => modal.remove() }, "Cancel"),
+      ),
+      h(
+        "form",
+        {
+          class: "modal-body form",
+          onSubmit: async (event) => {
+            event.preventDefault();
+            try {
+              const result = await api.createMachine(input.value.trim());
+              modal.remove();
+              renderList();
+              showToken(result.machine.name, result.token);
+            } catch (err) {
+              error.textContent = err.message;
+              error.hidden = false;
+            }
+          },
+        },
+        h("label", {}, "Name", input),
+        error,
+        h("button", { type: "submit", class: "primary" }, "Create"),
+      ),
+    ),
+  );
+  document.body.append(modal);
+  input.focus();
+}
+
+async function regenerateMachineToken(id) {
+  if (!confirm("Regenerate this machine's token? The agent will be disconnected.")) return;
+  try {
+    const result = await api.regenerateToken(id);
+    const name = document.querySelector(".title-name")?.textContent || "machine";
+    showToken(name, result.token);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function removeMachine(id) {
+  if (!confirm("Delete this machine? Its agent will be rejected.")) return;
+  try {
+    await api.deleteMachine(id);
+    go("#/");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 function renderList() {
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   render(
@@ -400,7 +502,17 @@ function renderList() {
       h(
         "main",
         { class: "page" },
-        h("div", { class: "page-head" }, h("h1", {}, "Machines"), h("span", { class: "muted", id: "count" }, "")),
+        h(
+          "div",
+          { class: "page-head" },
+          h("h1", {}, "Machines"),
+          h(
+            "div",
+            { class: "actions" },
+            h("span", { class: "muted", id: "count" }, ""),
+            h("button", { onClick: openAddMachine }, "Add machine"),
+          ),
+        ),
         errorBox(),
         content,
       ),
@@ -554,7 +666,18 @@ function renderDetail(id) {
         "main",
         { class: "page" },
         h("a", { class: "back", href: "#/" }, "← Machines"),
-        h("div", { class: "page-head" }, title, h("button", { onClick: () => openTerminal(id) }, "Open terminal")),
+        h(
+          "div",
+          { class: "page-head" },
+          title,
+          h(
+            "div",
+            { class: "actions" },
+            h("button", { onClick: () => openTerminal(id) }, "Open terminal"),
+            h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token"),
+            h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete"),
+          ),
+        ),
         errorBox(),
         content,
         processes,

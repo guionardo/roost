@@ -14,6 +14,8 @@ import (
 	"github.com/guionardo/roost/internal/server"
 )
 
+var version = "dev"
+
 func main() {
 	addr := flag.String("addr", ":8080", "HTTP listen address")
 	dataPath := flag.String("data", "data/control.json", "control store path")
@@ -24,6 +26,7 @@ func main() {
 
 	debug.SetGCPercent(50)
 	debug.SetMemoryLimit(64 << 20)
+	server.Version = version
 
 	store, err := server.OpenStore(*dataPath)
 	if err != nil {
@@ -71,6 +74,7 @@ func main() {
 		Addr:              *addr,
 		Handler:           srv,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 	go func() {
 		<-ctx.Done()
@@ -79,7 +83,7 @@ func main() {
 		_ = httpSrv.Shutdown(sh)
 	}()
 
-	slog.Info("roost listening", "addr", *addr, "metrics", *metricsAddr)
+	slog.Info("roost listening", "addr", *addr, "metrics", *metricsAddr, "version", version)
 	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		slog.Error("http server", "err", err)
 		os.Exit(1)

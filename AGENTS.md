@@ -114,6 +114,8 @@ Obscura renders xterm but does not deliver live PTY output.
   server's Prometheus-format `/metrics` endpoint (ADR-0004).
 - Sessions are HS256 JWTs in `HttpOnly` cookies; agent tokens are 32-byte random
   secrets stored only as SHA-256 hashes (ADR-0005).
+- `/healthz` is unauthenticated (status + version); login failures are limited
+  to 5 per minute per client IP (`CF-Connecting-IP` when behind Cloudflare).
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013).
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
@@ -154,7 +156,7 @@ Obscura renders xterm but does not deliver live PTY output.
 
 ## Current status
 
-- M1 server control plane, M2 agent core, M3 dashboard, M4 processes and M5
-  terminal relay are implemented; see `ROADMAP.md`.
+- M1 server control plane, M2 agent core, M3 dashboard, M4 processes, M5
+  terminal relay and M6 management/hardening are implemented; see `ROADMAP.md`.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

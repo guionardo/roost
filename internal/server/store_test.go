@@ -91,6 +91,39 @@ func TestStoreUsersAndMachines(t *testing.T) {
 	}
 }
 
+func TestStoreRegenerateToken(t *testing.T) {
+	s, path := openTemp(t)
+	m, old, err := s.AddMachine("box")
+	if err != nil || old == "" {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	fresh, ok, err := s.RegenerateToken(m.ID)
+	if err != nil || !ok || fresh == "" || fresh == old {
+		t.Fatalf("RegenerateToken: ok=%v err=%v", ok, err)
+	}
+	if _, ok := s.MachineByToken(old); ok {
+		t.Fatal("old token should be invalid")
+	}
+	if got, ok := s.MachineByToken(fresh); !ok || got.ID != m.ID {
+		t.Fatal("new token should resolve to the machine")
+	}
+	if _, ok, _ := s.RegenerateToken("missing"); ok {
+		t.Fatal("unknown machine should not regenerate")
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	if _, ok := reopened.MachineByToken(fresh); !ok {
+		t.Fatal("new token should survive reopen")
+	}
+	if _, ok := reopened.MachineByToken(old); ok {
+		t.Fatal("old token must not survive reopen")
+	}
+}
+
 func TestStoreJWTSecretIsStable(t *testing.T) {
 	s, path := openTemp(t)
 	first := string(s.JWTSecret())

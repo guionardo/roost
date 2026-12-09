@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func newAuth(t *testing.T) *Auth {
@@ -69,5 +70,31 @@ func TestAuthRejectsBadCredentials(t *testing.T) {
 	}
 	if len(rec.Result().Cookies()) != 0 {
 		t.Fatal("failed login must not set a cookie")
+	}
+}
+
+func TestAuthRateLimit(t *testing.T) {
+	a := newAuth(t)
+	a.maxFailures = 2
+	a.window = 60 * time.Millisecond
+	login := func(password string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"username":"u","password":"`+password+`"}`))
+		rec := httptest.NewRecorder()
+		a.Login(rec, req)
+		return rec.Code
+	}
+
+	if code := login("bad"); code != http.StatusUnauthorized {
+		t.Fatalf("first failure status = %d", code)
+	}
+	if code := login("bad"); code != http.StatusUnauthorized {
+		t.Fatalf("second failure status = %d", code)
+	}
+	if code := login("bad"); code != http.StatusTooManyRequests {
+		t.Fatalf("blocked status = %d", code)
+	}
+	time.Sleep(70 * time.Millisecond)
+	if code := login("p"); code != http.StatusOK {
+		t.Fatalf("after window status = %d", code)
 	}
 }
