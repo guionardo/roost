@@ -16,8 +16,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M4 | Processes on demand | done |
 | M5 | Terminal relay (Linux/macOS) | done |
 | M6 | Machine management and hardening | done |
-| M7 | OTEL/Grafana integration | in progress |
-| M8 | Packaging and deployment | planned |
+| M7 | OTEL/Grafana integration | done |
+| M8 | Packaging and deployment | next |
 | — | Deferred backlog | deferred |
 
 Measured so far: armv7 server binary **7.1 MB**; host RSS **~15 MB** while
@@ -99,22 +99,23 @@ Windows ConPTY stays deferred.
 
 **Exit:** operator can provision and revoke machines end-to-end.
 
-## M7 — Prometheus/Grafana integration (in progress)
+## M7 — Prometheus/Grafana integration (done)
 
 - [x] Prometheus `ScrapeConfig` for kube-prometheus-stack (collector is Helm/Flux-managed)
 - [x] Document scrape setup and metrics listener exposure
-- [x] Grafana dashboard ConfigMap (CPU/mem/disk/uptime/up)
+- [x] Grafana dashboard ConfigMap (CPU/mem/disk/host+agent uptime/up)
 - [x] PrometheusRule: `RoostMachineOffline` when `roost_up == 0`
-- [ ] Set the real Roost target and verify data + alert in the cluster
+- [x] Scrape the NanoPi (`192.168.88.55:9091`); verified `up{job="roost"} == 1`
 
 **Exit:** durable history visible in Grafana, alerts firing.
 
-## M8 — Packaging and deployment
+## M8 — Packaging and deployment (next)
 
-- [ ] systemd unit example for the server
+- [x] systemd units for server and agent (`deploy/nanopi/`)
+- [x] Deploy notes and live install on the NanoPi NEO Air
 - [ ] Cloudflare Tunnel docs for WAN (ADR-0009)
 - [ ] Release builds: armv7 server; linux/darwin/windows agents
-- [ ] Deploy notes for the NanoPi NEO Air
+- [ ] One-command agent install
 
 **Exit:** reproducible deploy on the board and one-command agent install.
 
@@ -131,6 +132,7 @@ Windows ConPTY stays deferred.
 - [-] Session recording (out of v1 scope)
 - [-] Per-machine terminal allowlist
 - [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
+- [-] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics` and the dashboard
 - [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
 - [-] Dashboard live updates over WebSocket instead of 5 s polling
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)

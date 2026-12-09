@@ -1,0 +1,17 @@
+[Unit]
+Description=Roost agent
+After=network-online.target roost.service
+Wants=network-online.target
+Requires=roost.service
+
+[Service]
+Type=simple
+ExecStart=/opt/roost/agent-run.sh
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

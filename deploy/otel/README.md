@@ -16,8 +16,8 @@ not edited here.
 
    The endpoint is unauthenticated; restrict it with a host firewall or network
    policy to the scraper.
-2. Replace the target in `roost-scrapeconfig.yaml` (`roost.lan:9091`) with the
-   Roost host name or IP.
+2. The scrape target in `roost-scrapeconfig.yaml` is `192.168.88.55:9091`
+   (the NanoPi); change it if Roost runs elsewhere.
 
 ## Apply
 
@@ -57,6 +57,7 @@ roost_mem_total_bytes{...}
 roost_disk_used_bytes{...}
 roost_disk_total_bytes{...}
 roost_uptime_seconds{...}
+roost_agent_uptime_seconds{...}
 roost_idle_seconds{...}
 roost_last_seen_seconds{...}
 ```

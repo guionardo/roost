@@ -1,0 +1,19 @@
+[Unit]
+Description=Roost monitoring server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/roost/roost -addr :8080 -metrics-addr :9091 -data /var/lib/roost/control.json
+Restart=on-failure
+RestartSec=3
+Environment=GOGC=50
+Environment=GOMEMLIMIT=64MiB
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/roost
+
+[Install]
+WantedBy=multi-user.target
