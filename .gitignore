@@ -12,3 +12,7 @@
 
 # logs
 *.log
+
+# visual check output and deps
+/.visual/
+/tools/visual/node_modules/

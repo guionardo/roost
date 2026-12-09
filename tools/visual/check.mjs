@@ -1,0 +1,77 @@
+// Drives a CDP headless browser through login, list and detail views and
+// writes screenshots. Defaults to Obscura at ws://127.0.0.1:9222; set
+// CHROME_PATH to launch local Chrome instead.
+import puppeteer from "puppeteer-core";
+
+const base = process.env.BASE || "http://127.0.0.1:8080";
+const out = process.env.OUT || ".visual";
+const user = process.env.ROOST_USER || "admin";
+const pass = process.env.ROOST_PASS || "test123";
+const endpoint = process.env.CDP || "ws://127.0.0.1:9222/devtools/browser";
+
+async function launch() {
+  if (process.env.CHROME_PATH) {
+    return puppeteer.launch({
+      executablePath: process.env.CHROME_PATH,
+      headless: true,
+      args: ["--no-sandbox", "--disable-gpu", "--hide-scrollbars"],
+    });
+  }
+  for (let i = 0; i < 60; i++) {
+    try {
+      return await puppeteer.connect({ browserWSEndpoint: endpoint });
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+  throw new Error("cannot connect to " + endpoint);
+}
+
+const browser = await launch();
+const page = await browser.newPage();
+try {
+  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+} catch {
+  // independent engines may not implement viewport emulation
+}
+await page.goto(base + "/", { waitUntil: "load" });
+await page.waitForSelector("form.login", { timeout: 15000 });
+await page.screenshot({ path: `${out}/01-login.png` });
+
+await page.evaluate(
+  (u, p) => {
+    document.querySelector("input[name=username]").value = u;
+    document.querySelector("input[name=password]").value = p;
+    document.querySelector("button[type=submit]").click();
+  },
+  user,
+  pass,
+);
+
+await page.waitForFunction(() => !!document.querySelector(".table, .empty"), { timeout: 20000 });
+await new Promise((resolve) => setTimeout(resolve, 1500));
+await page.screenshot({ path: `${out}/02-list.png` });
+
+const href = await page.evaluate(() => {
+  const row = document.querySelector("a.row");
+  return row ? row.getAttribute("href") : null;
+});
+if (!href) throw new Error("no machine row to open");
+await page.evaluate((hash) => {
+  location.hash = hash;
+}, href);
+await page.waitForFunction(() => !!document.querySelector("#content .grid"), { timeout: 20000 });
+await new Promise((resolve) => setTimeout(resolve, 1500));
+try {
+  await page.screenshot({ path: `${out}/03-detail.png`, fullPage: true });
+} catch {
+  await page.screenshot({ path: `${out}/03-detail.png` });
+}
+
+await page.close();
+if (process.env.CHROME_PATH) {
+  await browser.close();
+} else {
+  await browser.disconnect();
+}
+console.log("screenshots written to " + out);

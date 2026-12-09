@@ -65,6 +65,24 @@ GOOS=windows GOARCH=amd64 go build -o roost-agent.exe ./cmd/agent
 Run the server with `GOGC=50` and `GOMEMLIMIT=64MiB` (or rely on
 `runtime/debug.SetMemoryLimit`) on low-spec hardware.
 
+## Visual check (dev only)
+
+The dashboard is validated with [Obscura](https://github.com/h4ckf0r0day/obscura),
+a lightweight CDP headless browser — no Chrome/Playwright needed. It is not part
+of the release path.
+
+1. Install the Obscura binary from its GitHub releases and run:
+   `obscura serve --port 9222 --allow-private-network`
+2. Start the server and an agent (get a token from `POST /api/machines`).
+3. Capture login, list and detail screenshots:
+
+```bash
+make visual        # writes .visual/01-login.png, 02-list.png, 03-detail.png
+```
+
+Override `BASE`, `ROOST_USER`, `ROOST_PASS`, `CDP`, or set `CHROME_PATH` to use
+local Chrome instead of Obscura.
+
 ## Hard constraints (do not regress)
 
 - **No cgo.** The server builds for `linux/arm` GOARM=7.

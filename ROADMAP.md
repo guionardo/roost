@@ -64,6 +64,7 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 - [x] Machine detail with sparkline from the hub ring (`GET /api/machines/{id}`)
 - [x] Live updates via 5 s polling
 - [x] Logout and error states
+- [x] Headless visual check via Obscura (`make visual`)
 
 **Exit:** LAN browser can log in and watch machines update with no build step.
 

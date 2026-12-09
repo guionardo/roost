@@ -1,6 +1,6 @@
 GO ?= go
 
-.PHONY: fmt fix vet test check build armv7 hooks
+.PHONY: fmt fix vet test check build armv7 hooks visual
 
 fmt:            ## Format all Go code
 	gofmt -w .
@@ -25,3 +25,7 @@ armv7:          ## Low-spec server build (NanoPi NEO Air)
 
 hooks:          ## Point git at the versioned hooks
 	git config core.hooksPath .githooks
+
+visual:         ## Screenshot the dashboard (server + `obscura serve` running)
+	mkdir -p .visual
+	cd tools/visual && npm ci && OUT=$(CURDIR)/.visual node check.mjs
