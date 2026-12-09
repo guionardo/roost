@@ -124,6 +124,21 @@ Windows ConPTY stays deferred.
 - [-] Multiple terminal sessions per machine
 - [-] Session recording (out of v1 scope)
 - [-] Per-machine terminal allowlist
+- [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
+- [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
+- [-] Dashboard live updates over WebSocket instead of 5 s polling
+- [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
+- [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
+- [-] Vendor xterm.js and add the `make vendor-web` target referenced in AGENTS.md
+- [-] Project README with quickstart and deployment notes
+- [-] Add `govulncheck` and `golangci-lint` (modernize) to `make check`
+- [-] Pre-commit hook: detect `go fix` changes to untracked Go files
+- [-] Run the visual check in CI, with Chrome as a reference renderer
+- [-] Measure server RSS on the actual NanoPi NEO Air (armv7 only cross-compiled so far)
+- [-] Validate the control-store flush interval against eMMC/SD endurance
+- [-] Test `mid` hardware ID on real armv7 hardware
+- [-] Test cross-built agents on real Windows and macOS hosts
+- [-] Rename the checkout directory from `mesh-lab` to `roost`
 
 ## Working agreement
 
