@@ -96,19 +96,28 @@ fi
 
 if [ "$os" = linux ]; then
   [ "$(id -u)" = 0 ] || { echo "run as root, e.g. sudo sh $0 ..." >&2; exit 1; }
-  install -d -m 0755 /usr/local/bin /usr/local/lib/roost
-  install -m 0755 "$SRC" /usr/local/bin/roost-agent
-  install -d -m 0700 /etc/roost
+  if ! id -u roost-agent >/dev/null 2>&1; then
+    useradd --system --no-create-home --home-dir /var/lib/roost-agent --shell /bin/sh roost-agent
+  fi
+  install -d -o roost-agent -g roost-agent -m 0700 /var/lib/roost-agent
+  install -d -o roost-agent -g roost-agent -m 0755 /usr/local/lib/roost-agent
+  install -m 0755 -o roost-agent -g roost-agent "$SRC" /usr/local/lib/roost-agent/roost-agent
+  install -d -o root -g roost-agent -m 0750 /etc/roost
+  chown root:roost-agent /etc/roost
+  chmod 0750 /etc/roost
   umask 077
   printf 'ROOST_SERVER=%s\nROOST_TOKEN=%s\n' "$SERVER" "$TOKEN" > /etc/roost/agent.conf
-  cat > /usr/local/lib/roost/agent-run.sh <<'EOF'
+  chown roost-agent:roost-agent /etc/roost/agent.conf
+  chmod 0600 /etc/roost/agent.conf
+  cat > /usr/local/lib/roost-agent/agent-run.sh <<'EOF'
 #!/bin/sh
 set -a
 . /etc/roost/agent.conf
 set +a
-exec /usr/local/bin/roost-agent -server "$ROOST_SERVER" -token "$ROOST_TOKEN" -heartbeat 10s -metrics 30s
+exec /usr/local/lib/roost-agent/roost-agent -heartbeat 10s -metrics 30s
 EOF
-  chmod 0700 /usr/local/lib/roost/agent-run.sh
+  chown roost-agent:roost-agent /usr/local/lib/roost-agent/agent-run.sh
+  chmod 0700 /usr/local/lib/roost-agent/agent-run.sh
   cat > /etc/systemd/system/roost-agent.service <<'EOF'
 [Unit]
 Description=Roost agent
@@ -117,19 +126,23 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/lib/roost/agent-run.sh
+User=roost-agent
+Group=roost-agent
+WorkingDirectory=/var/lib/roost-agent
+ExecStart=/usr/local/lib/roost-agent/agent-run.sh
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
+ReadWritePaths=/usr/local/lib/roost-agent
 
 [Install]
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
   systemctl enable --now roost-agent
-  echo "installed and started roost-agent (systemd)"
+  echo "installed and started roost-agent (systemd, user roost-agent)"
 else
   BIN_DIR="$HOME/.local/bin"
   APP_DIR="$HOME/Library/Application Support/Roost"
@@ -143,7 +156,7 @@ else
 set -a
 . "$HOME/Library/Application Support/Roost/agent.conf"
 set +a
-exec "$HOME/.local/bin/roost-agent" -server "$ROOST_SERVER" -token "$ROOST_TOKEN" -heartbeat 10s -metrics 30s
+exec "$HOME/.local/bin/roost-agent" -heartbeat 10s -metrics 30s
 EOF
   chmod 0700 "$APP_DIR/agent-run.sh"
   cat > "$PLIST" <<EOF

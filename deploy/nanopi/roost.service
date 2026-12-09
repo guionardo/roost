@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 Type=simple
+User=roost
+Group=roost
 ExecStart=/opt/roost/roost -addr :8080 -metrics-addr :9091 -agents-dir /opt/roost/agents -data /var/lib/roost/control.json
 Restart=on-failure
 RestartSec=3

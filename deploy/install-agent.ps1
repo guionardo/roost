@@ -10,11 +10,11 @@ $ErrorActionPreference = "Stop"
 if ($Server -notmatch '^https?://[A-Za-z0-9._:/-]+$') { throw "invalid server URL" }
 if ($Token -notmatch '^[A-Za-z0-9_-]+$') { throw "invalid machine token" }
 
-$installDir = "C:\Program Files\Roost"
-$dataDir = "C:\ProgramData\Roost"
-New-Item -ItemType Directory -Force -Path $installDir, $dataDir | Out-Null
+$root = "C:\ProgramData\Roost"
+$agentDir = Join-Path $root "agent"
+New-Item -ItemType Directory -Force -Path $agentDir | Out-Null
 
-$exe = Join-Path $installDir "roost-agent.exe"
+$exe = Join-Path $agentDir "roost-agent.exe"
 if ($Binary -ne "") {
     if (-not (Test-Path $Binary)) { throw "binary not found: $Binary" }
     Copy-Item $Binary $exe -Force
@@ -24,11 +24,14 @@ if ($Binary -ne "") {
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
 }
 
-$tokenFile = Join-Path $dataDir "agent-token"
-Set-Content -Path $tokenFile -Value $Token -NoNewline
-icacls $tokenFile /inheritance:r /grant:r "SYSTEM:(R)" "Administrators:(R)" | Out-Null
+$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+icacls $agentDir /grant "$($user):(OI)(CI)M" | Out-Null
 
-$runner = Join-Path $installDir "agent-run.cmd"
+$tokenFile = Join-Path $root "agent-token"
+Set-Content -Path $tokenFile -Value $Token -NoNewline
+icacls $tokenFile /inheritance:r /grant:r "$($user):(R)" "SYSTEM:(F)" "Administrators:(F)" | Out-Null
+
+$runner = Join-Path $agentDir "agent-run.cmd"
 $cmd = @"
 @echo off
 set /p TOKEN=<"$tokenFile"
@@ -36,10 +39,10 @@ set /p TOKEN=<"$tokenFile"
 "@
 Set-Content -Path $runner -Value $cmd -Encoding ASCII
 
-$action = New-ScheduledTaskAction -Execute $runner
+$action = New-ScheduledTaskAction -Execute $runner -WorkingDirectory $agentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
-$principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+$principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
 Register-ScheduledTask -TaskName "RoostAgent" -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null
 Start-ScheduledTask -TaskName "RoostAgent"
 
-Write-Host "installed and started RoostAgent scheduled task"
+Write-Host "installed RoostAgent for $user with a limited token (not SYSTEM)"

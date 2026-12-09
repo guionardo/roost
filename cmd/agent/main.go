@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"flag"
 	"log/slog"
@@ -15,15 +16,15 @@ import (
 var version = "dev"
 
 func main() {
-	server := flag.String("server", "http://127.0.0.1:8080", "server base URL or agent WebSocket URL")
-	token := flag.String("token", "", "machine token")
+	server := flag.String("server", cmp.Or(os.Getenv("ROOST_SERVER"), "http://127.0.0.1:8080"), "server base URL or agent WebSocket URL")
+	token := flag.String("token", os.Getenv("ROOST_TOKEN"), "machine token (or ROOST_TOKEN)")
 	heartbeat := flag.Duration("heartbeat", 10*time.Second, "heartbeat interval")
 	metrics := flag.Duration("metrics", 30*time.Second, "metrics interval")
 	noUpdate := flag.Bool("no-update", false, "disable agent self-update")
 	flag.Parse()
 
 	if *token == "" {
-		slog.Error("missing -token")
+		slog.Error("missing -token or ROOST_TOKEN")
 		os.Exit(2)
 	}
 	endpoint, err := agent.ResolveURL(*server)

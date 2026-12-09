@@ -96,6 +96,8 @@ Obscura renders xterm but does not deliver live PTY output.
   claiming it is met.
 - **No disk writes on hot paths.** Control data is a single JSON file; metrics
   and `last_seen` stay in memory (ADR-0003, ADR-0004).
+- **Non-root services.** Linux server `roost`, agent `roost-agent`; terminal
+  sessions are non-root and `NoNewPrivileges` blocks sudo (ADR-0015).
 - **No SQLite, no ORM, no config framework.** Stdlib first.
 - **No Node.js in the release path.** The dashboard is plain static assets
   (ADR-0013); `go build` alone produces the complete binary.
@@ -129,6 +131,9 @@ Obscura renders xterm but does not deliver live PTY output.
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json` (SHA-256 verified,
   Unix only; ADR-0014).
+- Server runs as `roost`, agent as `roost-agent`; terminal sessions inherit the
+  non-root agent user and read the token from a `0600` config via the
+  environment, not argv (ADR-0015).
 
 ## Conventions
 
@@ -163,6 +168,7 @@ Obscura renders xterm but does not deliver live PTY output.
 | [0012](./docs/adr/0012-reuse-guionardo-go.md) | Reuse `guionardo/go` (`mid` only) | Accepted |
 | [0013](./docs/adr/0013-plain-html-dashboard.md) | Embedded plain HTML/JS dashboard | Accepted |
 | [0014](./docs/adr/0014-agent-self-update.md) | Server-driven agent self-update | Accepted |
+| [0015](./docs/adr/0015-non-root-service-users.md) | Non-root service users and terminal boundary | Accepted |
 
 ## Current status
 

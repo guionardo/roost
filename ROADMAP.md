@@ -31,8 +31,10 @@ Snapshot of the operator's test deployment (2026-12-09):
   for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091`; `up{job="roost"} == 1`.
 - Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
-- Test build: server `v0.0.1-test`, agent `v0.0.2-test` (agent self-updated from
-  the server manifest).
+- Services run as `roost` (server) and `roost-agent` (agent); terminal sessions
+  are non-root (ADR-0015).
+- Test build: server `v0.0.1-test`, agent `v0.0.4-test` (self-updated as
+  `roost-agent` from the server manifest).
 
 ## M0 — Decisions and docs (done)
 
@@ -131,6 +133,7 @@ firing not yet observed).
 - [x] Server-hosted agent binaries/installers and dashboard-generated commands
 - [x] Server-driven agent self-update (manifest + SHA-256; Unix)
 - [x] Server and agent versions shown in the dashboard
+- [x] Non-root service users and non-root terminal sessions (ADR-0015)
 
 **Exit:** reproducible deploy on the board and one-command agent install.
 
@@ -147,7 +150,6 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [-] Signed agent manifest / update channels and rollback (updates are checksum-verified, not signed)
 - [-] Admin password change/rotation flow (bootstrap-only; password stored root-only on the host)
 - [-] Persist login rate-limit state across restarts and resolve the real client IP behind non-Cloudflare proxies
-- [-] Run server and agent under dedicated non-root users; keep agent tokens out of process arguments
 
 ### P1 — reliability and operations
 
@@ -160,6 +162,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 ### P2 — product and performance
 
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
+- [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
 - [-] Friendly "terminal busy" message when a second session is attempted
 - [-] Terminal reconnect/resume after a browser or network drop
 - [-] Multiple terminal sessions per machine

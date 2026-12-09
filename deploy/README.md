@@ -10,6 +10,15 @@
 | `prometheus/` | alert rules |
 | `grafana/` | dashboard ConfigMap |
 
+## Service users
+
+- Linux: the agent runs as the system user `roost-agent`; terminal sessions are
+  non-root. `NoNewPrivileges=true` blocks setuid/`sudo`; add a sudoers rule and
+  remove that option deliberately if you need root commands.
+- macOS: the agent runs as the installing user (launchd).
+- Windows: the scheduled task runs as the installing user with a limited token,
+  not `SYSTEM`. A dedicated non-admin account is recommended.
+
 ## Releases
 
 ```bash

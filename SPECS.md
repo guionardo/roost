@@ -5,7 +5,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 - **Agente leve (`agent`)** em **Go** para **Linux**, **Windows** e **macOS** (com suporte a **Android** como fase opcional).
 - **Servidor central + Dashboard (`server`)** em **Go**, compilado em **binário único**, com **armazenamento de controle local (JSON atômico)** e **interface web embutida (`go:embed`)**, sem dependência obrigatória de Node.js em produção.
 
-> Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS; ADR-0014 define a atualização do agente).
+> Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS; ADR-0014 define a atualização do agente; ADR-0015 define os usuários de serviço não-root).
 
 > **Status (2026-12-09):** v1 implementado e em teste na NanoPi (servidor + agente, Prometheus/Grafana conectados). Ver [`ROADMAP.md`](./ROADMAP.md).
 
@@ -23,7 +23,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 - Coleta de carga de **CPU**, **memória**, **disco** e **uptime** do host e do agente.
 - Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos).
 - Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente) — **adiada no v1** (ADR-0010).
-- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux e macOS; ConPTY no Windows **adiado para v1.1**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável.
+- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux e macOS; ConPTY no Windows **adiado para v1.1**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável. As sessões executam como o usuário do agente (não root; ADR-0015).
 - **Instalação e atualização do agente servidas pelo servidor** (`/download/...`, manifesto com SHA-256; auto-update no Unix, ADR-0014).
 - **Versões** do servidor e do agente visíveis no dashboard.
 
