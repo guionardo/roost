@@ -59,6 +59,17 @@ type ProcessRequest struct {
 	Limit int `json:"limit"`
 }
 
+// AgentManifest describes the agent assets the server can distribute.
+type AgentAsset struct {
+	File   string `json:"file"`
+	SHA256 string `json:"sha256"`
+}
+
+type AgentManifest struct {
+	Version string                `json:"version"`
+	Assets  map[string]AgentAsset `json:"assets"`
+}
+
 // MachineView is a machine as shown to the dashboard: stored identity plus live
 // state merged in by the server.
 type MachineView struct {

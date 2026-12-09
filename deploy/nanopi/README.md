@@ -50,8 +50,11 @@ Put the release assets and installers in `/opt/roost/agents`; the service serves
 `/download/install-agent.ps1` from there.
 
 ```bash
-scp dist/roost-agent_* dist/install-agent.* root@<board>:/opt/roost/agents/
+scp dist/roost-agent_* dist/install-agent.* dist/manifest.json root@<board>:/opt/roost/agents/
 ```
+
+Copying a new agent binary plus an updated `manifest.json` triggers connected
+agents to self-update (Unix); no server restart is needed.
 
 ## Exposure
 

@@ -1,0 +1,175 @@
+package agent
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/guionardo/roost/internal/protocol"
+)
+
+const updateInterval = 6 * time.Hour
+
+func (a *Agent) updateLoop(ctx context.Context) {
+	if !canSelfUpdate() {
+		slog.Info("agent self-update is not supported on this platform")
+		return
+	}
+	if err := a.checkUpdate(ctx); err != nil {
+		slog.Warn("agent update check failed", "err", err)
+	}
+	ticker := time.NewTicker(updateInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := a.checkUpdate(ctx); err != nil {
+				slog.Warn("agent update check failed", "err", err)
+			}
+		}
+	}
+}
+
+func (a *Agent) checkUpdate(ctx context.Context) error {
+	base, err := httpBase(a.cfg.ServerURL)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	manifest, err := fetchManifest(ctx, client, base)
+	if err != nil {
+		return err
+	}
+	if manifest.Version == "" || manifest.Version == a.cfg.Version {
+		return nil
+	}
+	key := updateKey()
+	asset, ok := manifest.Assets[key]
+	if !ok {
+		return fmt.Errorf("no agent asset for %s", key)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	tmp, err := downloadAsset(ctx, client, base, key, asset, exe)
+	if err != nil {
+		return err
+	}
+	slog.Info("agent updating", "from", a.cfg.Version, "to", manifest.Version)
+	if err := replaceExecutable(exe, tmp); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("replace executable: %w", err)
+	}
+	return nil
+}
+
+func fetchManifest(ctx context.Context, client *http.Client, base string) (protocol.AgentManifest, error) {
+	var manifest protocol.AgentManifest
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/download/agent/manifest.json", nil)
+	if err != nil {
+		return manifest, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return manifest, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return manifest, fmt.Errorf("manifest: %s", resp.Status)
+	}
+	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&manifest)
+	return manifest, err
+}
+
+func downloadAsset(ctx context.Context, client *http.Client, base, key string, asset protocol.AgentAsset, exe string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/download/agent/"+key, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("download %s: %s", key, resp.Status)
+	}
+
+	tmp, err := os.CreateTemp(filepath.Dir(exe), ".roost-agent-*")
+	if err != nil {
+		return "", err
+	}
+	name := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.Remove(name)
+		}
+	}()
+
+	hasher := sha256.New()
+	_, copyErr := io.Copy(io.MultiWriter(tmp, hasher), io.LimitReader(resp.Body, 64<<20))
+	if copyErr == nil {
+		copyErr = tmp.Sync()
+	}
+	if closeErr := tmp.Close(); copyErr == nil {
+		copyErr = closeErr
+	}
+	if copyErr != nil {
+		return "", copyErr
+	}
+	sum := hex.EncodeToString(hasher.Sum(nil))
+	if !strings.EqualFold(sum, asset.SHA256) {
+		return "", fmt.Errorf("checksum mismatch for %s", asset.File)
+	}
+	if err := os.Chmod(name, 0o755); err != nil {
+		return "", err
+	}
+	ok = true
+	return name, nil
+}
+
+func httpBase(serverURL string) (string, error) {
+	u, err := url.Parse(serverURL)
+	if err != nil {
+		return "", err
+	}
+	switch u.Scheme {
+	case "ws":
+		u.Scheme = "http"
+	case "wss":
+		u.Scheme = "https"
+	case "http", "https":
+	default:
+		return "", fmt.Errorf("unsupported scheme %q", u.Scheme)
+	}
+	u.Path = ""
+	u.RawQuery = ""
+	u.Fragment = ""
+	return strings.TrimRight(u.String(), "/"), nil
+}
+
+func updateKeyFor(goos, goarch string) string {
+	if goos == "linux" && goarch == "arm" {
+		return "linux/armv7"
+	}
+	return goos + "/" + goarch
+}
+
+func updateKey() string {
+	return updateKeyFor(runtime.GOOS, runtime.GOARCH)
+}

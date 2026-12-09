@@ -19,6 +19,7 @@ func main() {
 	token := flag.String("token", "", "machine token")
 	heartbeat := flag.Duration("heartbeat", 10*time.Second, "heartbeat interval")
 	metrics := flag.Duration("metrics", 30*time.Second, "metrics interval")
+	noUpdate := flag.Bool("no-update", false, "disable agent self-update")
 	flag.Parse()
 
 	if *token == "" {
@@ -36,10 +37,11 @@ func main() {
 
 	slog.Info("roost-agent starting", "version", version, "server", endpoint)
 	agent.New(agent.Config{
-		ServerURL: endpoint,
-		Token:     *token,
-		Heartbeat: *heartbeat,
-		Metrics:   *metrics,
-		Version:   version,
+		ServerURL:     endpoint,
+		Token:         *token,
+		Heartbeat:     *heartbeat,
+		Metrics:       *metrics,
+		Version:       version,
+		DisableUpdate: *noUpdate,
 	}).Run(ctx)
 }

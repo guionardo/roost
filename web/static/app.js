@@ -25,6 +25,7 @@ async function request(path, options = {}) {
 }
 
 const api = {
+  health: () => request("/healthz"),
   me: () => request("/api/me"),
   login: (username, password) =>
     request("/api/login", { method: "POST", body: JSON.stringify({ username, password }) }),
@@ -57,6 +58,7 @@ function render(node) {
 }
 
 let session = false;
+let serverVersion = "";
 let pollTimer = null;
 let pollGeneration = 0;
 
@@ -157,7 +159,12 @@ function topbar() {
   return h(
     "header",
     { class: "topbar" },
-    h("a", { class: "brand", href: "#/" }, "Roost"),
+    h(
+      "a",
+      { class: "brand", href: "#/" },
+      "Roost",
+      serverVersion ? h("span", { class: "brand-version" }, " " + serverVersion) : null,
+    ),
     h("button", { class: "ghost", onClick: signOut }, "Sign out"),
   );
 }
@@ -240,6 +247,7 @@ function machineTable(machines) {
     h("span", {}, "Name"),
     h("span", {}, "Host"),
     h("span", {}, "OS"),
+    h("span", {}, "Agent"),
     h("span", { class: "num" }, "CPU"),
     h("span", { class: "num" }, "Mem"),
     h("span", { class: "num" }, "Disk"),
@@ -253,9 +261,10 @@ function machineTable(machines) {
       "a",
       { class: "row", href: "#/m/" + encodeURIComponent(m.id) },
       statusDot(m.online),
-      h("span", {}, m.name || m.hostname || m.id.slice(0, 8)),
-      h("span", { class: "muted" }, m.hostname || "—"),
-      h("span", { class: "muted" }, [m.os, m.arch].filter(Boolean).join("/") || "—"),
+      h("span", { class: "truncate" }, m.name || m.hostname || m.id.slice(0, 8)),
+      h("span", { class: "muted truncate" }, m.hostname || "—"),
+      h("span", { class: "muted truncate" }, [m.os, m.arch].filter(Boolean).join("/") || "—"),
+      h("span", { class: "muted truncate" }, m.version || "—"),
       h("span", { class: "num" }, met.cpu != null ? fmtPct(met.cpu) : "—"),
       h("span", { class: "num" }, met.mem_total ? fmtPct(memPct) : "—"),
       h("span", { class: "num" }, met.disk_total ? fmtPct(diskPct) : "—"),
@@ -769,4 +778,13 @@ async function route() {
 }
 
 window.addEventListener("hashchange", route);
-route();
+
+async function boot() {
+  try {
+    const info = await api.health();
+    serverVersion = info.version || "";
+  } catch {}
+  route();
+}
+
+boot();

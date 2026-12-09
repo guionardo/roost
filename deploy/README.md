@@ -33,11 +33,17 @@ The server serves these from `-agents-dir` (default `agents`):
 
 - `/download/install-agent.sh`
 - `/download/install-agent.ps1`
+- `/download/agent/manifest.json`
 - `/download/agent/<os>/<arch>` → `roost-agent_<os>_<arch>[.exe]`
 
-`make release` copies both scripts into `dist/`; put the agent binaries and
-scripts in the server's agents directory. Downloads are unauthenticated (public
-artifacts).
+`make release` copies both scripts and generates `manifest.json` in `dist/`; put
+the agent binaries, scripts and manifest in the server's agents directory.
+Downloads are unauthenticated (public artifacts).
+
+Agents check `manifest.json` at startup and every 6 hours; a version change
+triggers a SHA-256-verified replace and restart (Unix only; `-no-update`
+disables it). To publish an update, copy the new agent binaries and manifest into
+the agents directory; the server picks them up without a restart.
 
 ## One-command agent install
 

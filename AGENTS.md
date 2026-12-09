@@ -122,6 +122,8 @@ Obscura renders xterm but does not deliver live PTY output.
   (ADR-0013).
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
   Windows ConPTY is deferred to v1.1 (ADR-0007).
+- Agents self-update from `/download/agent/manifest.json` (SHA-256 verified,
+  Unix only; ADR-0014).
 
 ## Conventions
 
@@ -155,6 +157,7 @@ Obscura renders xterm but does not deliver live PTY output.
 | [0011](./docs/adr/0011-project-name-roost.md) | Project name: Roost | Accepted |
 | [0012](./docs/adr/0012-reuse-guionardo-go.md) | Reuse `guionardo/go` (`mid` only) | Accepted |
 | [0013](./docs/adr/0013-plain-html-dashboard.md) | Embedded plain HTML/JS dashboard | Accepted |
+| [0014](./docs/adr/0014-agent-self-update.md) | Server-driven agent self-update | Accepted |
 
 ## Current status
 

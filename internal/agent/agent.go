@@ -19,11 +19,12 @@ import (
 )
 
 type Config struct {
-	ServerURL string
-	Token     string
-	Heartbeat time.Duration
-	Metrics   time.Duration
-	Version   string
+	ServerURL     string
+	Token         string
+	Heartbeat     time.Duration
+	Metrics       time.Duration
+	Version       string
+	DisableUpdate bool
 }
 
 type Agent struct {
@@ -62,6 +63,9 @@ func hardwareID() string {
 
 // Run reconnects forever with exponential backoff until ctx is cancelled.
 func (a *Agent) Run(ctx context.Context) {
+	if !a.cfg.DisableUpdate {
+		go a.updateLoop(ctx)
+	}
 	backoff := time.Second
 	for {
 		connected, err := a.session(ctx)

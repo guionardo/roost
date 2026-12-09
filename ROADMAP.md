@@ -117,6 +117,7 @@ Windows ConPTY stays deferred.
 - [x] Release builds: `make release` + tag-driven GitHub workflow
 - [x] One-command agent install: `deploy/install-agent.sh` / `.ps1`
 - [x] Server-hosted agent binaries/installers and dashboard-generated commands
+- [x] Server-driven agent self-update (manifest + SHA-256; Unix)
 
 **Exit:** reproducible deploy on the board and one-command agent install.
 
@@ -126,7 +127,8 @@ Windows ConPTY stays deferred.
 
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
 - [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
-- [-] Agent self-update (`guionardo/go/release` embed blocker, ADR-0012)
+- [-] Windows agent self-update (Unix implemented; ADR-0014)
+- [-] Signed agent manifest / update channels and rollback
 - [-] Android agent
 - [-] Multiple terminal sessions per machine
 - [-] Friendly "terminal busy" message when a second session is attempted

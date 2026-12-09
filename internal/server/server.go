@@ -72,6 +72,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /download/install-agent.ps1", func(w http.ResponseWriter, r *http.Request) {
 		s.serveDownload(w, r, "install-agent.ps1", "text/plain; charset=utf-8")
 	})
+	s.mux.HandleFunc("GET /download/agent/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		s.serveDownload(w, r, "manifest.json", "application/json")
+	})
 	s.mux.Handle("GET /api/me", s.Auth.Require(http.HandlerFunc(s.Auth.Me)))
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
