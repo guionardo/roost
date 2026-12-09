@@ -135,8 +135,8 @@ Run the server with `GOGC=50` and `GOMEMLIMIT=64MiB` (or rely on
 
 ## Current status
 
-- M1 server control plane and M2 agent core are implemented; see `ROADMAP.md`.
-- The dashboard is still a placeholder; processes on demand and the terminal
-  relay are not implemented yet.
+- M1 server control plane, M2 agent core and M3 dashboard live view are
+  implemented; see `ROADMAP.md`.
+- Processes on demand and the terminal relay are not implemented yet.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

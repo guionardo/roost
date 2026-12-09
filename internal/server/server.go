@@ -49,6 +49,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("DELETE /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineDelete)))
+	s.mux.Handle("GET /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineGet)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
 	static, err := fs.Sub(web.FS, "static")
@@ -79,28 +80,51 @@ func (s *Server) handleMachines(w http.ResponseWriter, r *http.Request) {
 	stored := s.Store.Machines()
 	views := make([]protocol.MachineView, 0, len(stored))
 	for _, m := range stored {
-		v := protocol.MachineView{
-			ID:       m.ID,
-			Name:     m.Name,
-			Hostname: m.Hostname,
-			OS:       m.OS,
-			Arch:     m.Arch,
-			Version:  m.Version,
-			LastSeen: m.LastSeen,
-		}
-		if st, ok := s.Hub.Get(m.ID); ok {
-			v.Online = st.Online
-			if !st.LastSeen.IsZero() {
-				v.LastSeen = st.LastSeen.Unix()
-			}
-			if st.HasMetrics {
-				mm := st.Metrics
-				v.Metrics = &mm
-			}
-		}
-		views = append(views, v)
+		views = append(views, s.machineView(m))
 	}
 	writeJSON(w, http.StatusOK, views)
+}
+
+func (s *Server) machineView(m Machine) protocol.MachineView {
+	v := protocol.MachineView{
+		ID:       m.ID,
+		Name:     m.Name,
+		Hostname: m.Hostname,
+		OS:       m.OS,
+		Arch:     m.Arch,
+		Version:  m.Version,
+		LastSeen: m.LastSeen,
+	}
+	if st, ok := s.Hub.Get(m.ID); ok {
+		v.Online = st.Online
+		if !st.LastSeen.IsZero() {
+			v.LastSeen = st.LastSeen.Unix()
+		}
+		if st.HasMetrics {
+			mm := st.Metrics
+			v.Metrics = &mm
+		}
+	}
+	return v
+}
+
+func (s *Server) handleMachineGet(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	for _, m := range s.Store.Machines() {
+		if m.ID != id {
+			continue
+		}
+		var ring []protocol.Metrics
+		if st, ok := s.Hub.Get(id); ok {
+			ring = st.Ring
+		}
+		writeJSON(w, http.StatusOK, struct {
+			protocol.MachineView
+			Ring []protocol.Metrics `json:"ring,omitempty"`
+		}{s.machineView(m), ring})
+		return
+	}
+	writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 }
 
 func (s *Server) handleMachineDelete(w http.ResponseWriter, r *http.Request) {

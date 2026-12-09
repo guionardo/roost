@@ -12,8 +12,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M0 | Decisions and docs | done |
 | M1 | Server control plane | done |
 | M2 | Agent core (collectors, WSS, reconnect) | done |
-| M3 | Dashboard live view | next |
-| M4 | Processes on demand | planned |
+| M3 | Dashboard live view | done |
+| M4 | Processes on demand | next |
 | M5 | Terminal relay (Linux/macOS) | planned |
 | M6 | Machine management and hardening | planned |
 | M7 | OTEL/Grafana integration | planned |
@@ -57,13 +57,13 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 **Exit:** agent shows `online: true` in `/api/machines`, samples appear on
 `/metrics`, and it reconnects after a server restart.
 
-## M3 — Dashboard live view
+## M3 — Dashboard live view (done)
 
-- [ ] Login page and session handling
-- [ ] Machine list: online/offline, last seen, current CPU/mem/disk
-- [ ] Machine detail with sparkline from the hub ring
-- [ ] Live updates (dashboard WS or polling; decide at implementation)
-- [ ] Logout and error states
+- [x] Login page and session handling
+- [x] Machine list: online/offline, last seen, current CPU/mem/disk
+- [x] Machine detail with sparkline from the hub ring (`GET /api/machines/{id}`)
+- [x] Live updates via 5 s polling
+- [x] Logout and error states
 
 **Exit:** LAN browser can log in and watch machines update with no build step.
 
