@@ -14,8 +14,8 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M2 | Agent core (collectors, WSS, reconnect) | done |
 | M3 | Dashboard live view | done |
 | M4 | Processes on demand | done |
-| M5 | Terminal relay (Linux/macOS) | next |
-| M6 | Machine management and hardening | planned |
+| M5 | Terminal relay (Linux/macOS) | done |
+| M6 | Machine management and hardening | next |
 | M7 | OTEL/Grafana integration | planned |
 | M8 | Packaging and deployment | planned |
 | — | Deferred backlog | deferred |
@@ -78,12 +78,13 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 
 **Exit:** clicking a machine lists its processes without periodic cost.
 
-## M5 — Terminal relay (Linux/macOS)
+## M5 — Terminal relay (Linux/macOS) (done)
 
-- [ ] Agent PTY via `creack/pty` (build-tagged)
-- [ ] `term_open`/`term_data`/`term_resize`/`term_close` relay
-- [ ] Server terminal WS; one session per machine lock
-- [ ] Vendored `xterm.js` UI
+- [x] Agent PTY via `creack/pty` (build-tagged; Windows stub)
+- [x] `term_open`/`term_data`/`term_resize`/`term_close` relay
+- [x] Server terminal WS; one session per machine lock
+- [x] Vendored `xterm.js` + addon-fit UI (`make vendor-web`)
+- [x] PTY and hub-session tests; terminal captured with Chrome
 
 **Exit:** interactive shell from the dashboard; relay has a unit test.
 Windows ConPTY stays deferred.

@@ -184,6 +184,7 @@ async function signIn(event) {
 function renderLogin(message = "") {
   session = false;
   stopPolling();
+  closeTerminal();
   const form = h(
     "form",
     { class: "card login", onSubmit: signIn },
@@ -414,6 +415,129 @@ function renderList() {
   });
 }
 
+let activeTerminal = null;
+
+function toBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary);
+}
+
+function fromBase64(value) {
+  const binary = atob(value);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+function closeTerminal() {
+  const active = activeTerminal;
+  if (!active) return;
+  activeTerminal = null;
+  window.removeEventListener("resize", active.onResize);
+  try {
+    active.ws.send(JSON.stringify({ type: "term_close" }));
+  } catch {}
+  try {
+    active.ws.close();
+  } catch {}
+  try {
+    active.term.dispose();
+  } catch {}
+  active.modal.remove();
+}
+
+function openTerminal(machineId) {
+  if (typeof Terminal !== "function" || typeof FitAddon === "undefined") {
+    alert("Terminal assets are not loaded.");
+    return;
+  }
+  closeTerminal();
+  const modal = h(
+    "div",
+    { class: "modal" },
+    h(
+      "div",
+      { class: "modal-panel" },
+      h(
+        "div",
+        { class: "modal-head" },
+        h("strong", {}, "Terminal"),
+        h("button", { class: "ghost", onClick: closeTerminal }, "Close"),
+      ),
+      h("div", { class: "modal-body" }),
+    ),
+  );
+  document.body.append(modal);
+
+  const container = modal.querySelector(".modal-body");
+  const term = new Terminal({
+    cursorBlink: true,
+    fontSize: 14,
+    fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+    theme: { background: "#0b0f14", foreground: "#e6edf3" },
+  });
+  const fit = new FitAddon.FitAddon();
+  term.loadAddon(fit);
+  term.open(container);
+  try {
+    fit.fit();
+  } catch {}
+
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  const url = `${scheme}://${location.host}/api/machines/${encodeURIComponent(machineId)}/terminal?cols=${term.cols}&rows=${term.rows}`;
+  const ws = new WebSocket(url);
+  const state = { term, fit, ws, modal, onResize: null };
+  activeTerminal = state;
+
+  const sendResize = () => {
+    if (ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "term_resize", data: { cols: term.cols, rows: term.rows } }));
+    }
+  };
+
+  term.onData((text) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const bytes = new TextEncoder().encode(text);
+    ws.send(JSON.stringify({ type: "term_data", data: { data: toBase64(bytes) } }));
+  });
+  term.onResize(sendResize);
+
+  state.onResize = () => {
+    try {
+      fit.fit();
+    } catch {}
+  };
+  window.addEventListener("resize", state.onResize);
+
+  ws.onopen = () => {
+    term.focus();
+    sendResize();
+  };
+  ws.onmessage = (event) => {
+    let env;
+    try {
+      env = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+    if (env.type === "term_data" && env.data && env.data.data) {
+      term.write(fromBase64(env.data.data));
+    } else if (env.type === "term_exit") {
+      const code = env.data?.code ?? 0;
+      const message = env.data?.error ? `\r\n[terminal error: ${env.data.error}]\r\n` : `\r\n[session ended, code ${code}]\r\n`;
+      term.write(message);
+    }
+  };
+  ws.onerror = () => term.write("\r\n[connection error]\r\n");
+  ws.onclose = () => {
+    if (activeTerminal === state) term.write("\r\n[disconnected]\r\n");
+  };
+  term.focus();
+}
+
 function renderDetail(id) {
   if (processState.machineId !== id) {
     processState = { machineId: id, loading: false, error: null, items: null };
@@ -430,7 +554,7 @@ function renderDetail(id) {
         "main",
         { class: "page" },
         h("a", { class: "back", href: "#/" }, "← Machines"),
-        h("div", { class: "page-head" }, title),
+        h("div", { class: "page-head" }, title, h("button", { onClick: () => openTerminal(id) }, "Open terminal")),
         errorBox(),
         content,
         processes,
@@ -449,6 +573,7 @@ function renderDetail(id) {
 
 async function route() {
   stopPolling();
+  closeTerminal();
   if (!session) {
     try {
       await api.me();

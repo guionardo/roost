@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -53,6 +55,7 @@ func (s *Server) routes() {
 	s.mux.Handle("DELETE /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineDelete)))
 	s.mux.Handle("GET /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineGet)))
 	s.mux.Handle("GET /api/machines/{id}/processes", s.Auth.Require(http.HandlerFunc(s.handleProcesses)))
+	s.mux.Handle("GET /api/machines/{id}/terminal", s.Auth.Require(http.HandlerFunc(s.handleTerminal)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
 	static, err := fs.Sub(web.FS, "static")
@@ -164,6 +167,108 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, procs)
 }
 
+// handleTerminal bridges one browser WebSocket to one agent PTY session.
+func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if !s.Hub.IsOnline(id) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
+		return
+	}
+	sessionID := newRequestID()
+	term, err := s.Hub.StartTerminal(id, sessionID)
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "terminal already open"})
+		return
+	}
+	defer s.Hub.EndTerminal(sessionID)
+
+	cols := queryUint16(r.URL.Query().Get("cols"), 80)
+	rows := queryUint16(r.URL.Query().Get("rows"), 24)
+
+	conn, err := s.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	conn.SetReadLimit(1 << 20)
+
+	if !s.Hub.Send(id, protocol.Marshal(protocol.TypeTermOpen, sessionID, protocol.TermOpen{SessionID: sessionID, Cols: cols, Rows: rows})) {
+		return
+	}
+
+	var once sync.Once
+	done := make(chan struct{})
+	stop := func() { once.Do(func() { close(done) }) }
+
+	go func() {
+		for {
+			_, data, err := conn.ReadMessage()
+			if err != nil {
+				stop()
+				return
+			}
+			env, err := protocol.Decode(data)
+			if err != nil {
+				continue
+			}
+			switch env.Type {
+			case protocol.TypeTermData:
+				var td protocol.TermData
+				if protocol.Into(env, &td) == nil {
+					td.SessionID = sessionID
+					s.Hub.Send(id, protocol.Marshal(protocol.TypeTermData, sessionID, td))
+				}
+			case protocol.TypeTermResize:
+				var tr protocol.TermResize
+				if protocol.Into(env, &tr) == nil {
+					tr.SessionID = sessionID
+					s.Hub.Send(id, protocol.Marshal(protocol.TypeTermResize, sessionID, tr))
+				}
+			case protocol.TypeTermClose:
+				stop()
+				return
+			}
+		}
+	}()
+
+	for {
+		select {
+		case <-done:
+			s.Hub.Send(id, protocol.Marshal(protocol.TypeTermClose, sessionID, struct{}{}))
+			return
+		case <-term.done:
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermExit, sessionID, protocol.TermExit{
+				SessionID: sessionID,
+				Code:      -1,
+				Error:     "agent disconnected",
+			}))
+			return
+		case td := <-term.data:
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			if err := conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermData, sessionID, td)); err != nil {
+				s.Hub.Send(id, protocol.Marshal(protocol.TypeTermClose, sessionID, struct{}{}))
+				return
+			}
+		case te := <-term.exit:
+			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+			_ = conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermExit, sessionID, te))
+			return
+		}
+	}
+}
+
+func queryUint16(value string, fallback uint16) uint16 {
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.ParseUint(value, 10, 16)
+	if err != nil || n == 0 {
+		return fallback
+	}
+	return uint16(n)
+}
+
 func (s *Server) handleMachineDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	ok, err := s.Store.RemoveMachine(id)
@@ -264,6 +369,16 @@ func (s *Server) agentReader(ac *agentConn) {
 			var procs []protocol.Process
 			if protocol.Into(env, &procs) == nil {
 				s.Hub.deliverProcesses(env.ID, procs)
+			}
+		case protocol.TypeTermData:
+			var td protocol.TermData
+			if protocol.Into(env, &td) == nil {
+				s.Hub.deliverTermData(env.ID, td)
+			}
+		case protocol.TypeTermExit:
+			var te protocol.TermExit
+			if protocol.Into(env, &te) == nil {
+				s.Hub.deliverTermExit(env.ID, te)
 			}
 		}
 	}

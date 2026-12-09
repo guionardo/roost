@@ -91,6 +91,7 @@ type TermResize struct {
 type TermExit struct {
 	SessionID string `json:"session_id"`
 	Code      int    `json:"code"`
+	Error     string `json:"error,omitempty"`
 }
 
 func Marshal(typ, id string, v any) []byte {

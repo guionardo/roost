@@ -80,6 +80,31 @@ if (hasProcessButton) {
   }
 }
 
+let hasTerminalButton = false;
+if (process.env.CHROME_PATH) {
+  hasTerminalButton = await page.evaluate(() => {
+    const button = Array.from(document.querySelectorAll("button")).find((b) => b.textContent.trim() === "Open terminal");
+    if (!button) return false;
+    button.click();
+    return true;
+  });
+} else {
+  console.log("skipping terminal capture; set CHROME_PATH (Obscura does not deliver PTY output)");
+}
+if (hasTerminalButton) {
+  await page.waitForFunction(() => !!document.querySelector(".modal-body .xterm"), { timeout: 15000 });
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  try {
+    await page.click(".modal-body .xterm");
+    await page.keyboard.type("echo roost-terminal");
+    await page.keyboard.press("Enter");
+  } catch (error) {
+    console.warn("terminal input failed:", error.message);
+  }
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  await page.screenshot({ path: `${out}/05-terminal.png` });
+}
+
 await page.close();
 if (process.env.CHROME_PATH) {
   await browser.close();

@@ -102,6 +102,8 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		return conn.WriteMessage(websocket.TextMessage, protocol.Marshal(typ, id, v))
 	}
+	terms := newTermManager(write)
+	defer terms.CloseAll()
 
 	reg := a.register()
 	if err := write(protocol.TypeRegister, "", reg); err != nil {
@@ -129,16 +131,33 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 			if err != nil {
 				continue
 			}
-			if env.Type != protocol.TypeGetProcs {
-				continue
+			switch env.Type {
+			case protocol.TypeGetProcs:
+				var req protocol.ProcessRequest
+				_ = protocol.Into(env, &req)
+				limit := req.Limit
+				if limit <= 0 || limit > 500 {
+					limit = 100
+				}
+				_ = write(protocol.TypeProcesses, env.ID, collectProcesses(limit))
+			case protocol.TypeTermOpen:
+				var req protocol.TermOpen
+				if protocol.Into(env, &req) == nil {
+					terms.Open(env.ID, req.Cols, req.Rows)
+				}
+			case protocol.TypeTermData:
+				var td protocol.TermData
+				if protocol.Into(env, &td) == nil {
+					terms.Write(env.ID, td.Data)
+				}
+			case protocol.TypeTermResize:
+				var tr protocol.TermResize
+				if protocol.Into(env, &tr) == nil {
+					terms.Resize(env.ID, tr.Cols, tr.Rows)
+				}
+			case protocol.TypeTermClose:
+				terms.Close(env.ID)
 			}
-			var req protocol.ProcessRequest
-			_ = protocol.Into(env, &req)
-			limit := req.Limit
-			if limit <= 0 || limit > 500 {
-				limit = 100
-			}
-			_ = write(protocol.TypeProcesses, env.ID, collectProcesses(limit))
 		}
 	}()
 

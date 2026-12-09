@@ -110,6 +110,12 @@ a.row:hover { background: var(--panel-2); }
 .ptable .num { text-align: right; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+.modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 50; }
+.modal-panel { width: min(1000px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+.modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.modal-body { height: min(70vh, 640px); background: #0b0f14; padding: 8px; }
+.modal-body .xterm { height: 100%; }
+
 .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--muted); flex: none; }
 .dot.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
 

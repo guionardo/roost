@@ -17,6 +17,7 @@ import (
 var (
 	ErrAgentOffline   = errors.New("agent offline")
 	ErrProcessTimeout = errors.New("agent did not answer in time")
+	ErrTerminalBusy   = errors.New("terminal session already open")
 )
 
 type agentConn struct {
@@ -51,14 +52,28 @@ type State struct {
 	Ring       []protocol.Metrics
 }
 
+type terminal struct {
+	id   string
+	data chan protocol.TermData
+	exit chan protocol.TermExit
+	done chan struct{}
+	once sync.Once
+}
+
+func (t *terminal) close() {
+	t.once.Do(func() { close(t.done) })
+}
+
 // Hub keeps the live view: who is connected and their latest sample plus a
 // short sparkline ring. Nothing here is persisted.
 type Hub struct {
-	mu      sync.RWMutex
-	agents  map[string]*agentConn
-	state   map[string]*machineState
-	pending map[string]chan []protocol.Process
-	ringCap int
+	mu          sync.RWMutex
+	agents      map[string]*agentConn
+	state       map[string]*machineState
+	pending     map[string]chan []protocol.Process
+	terminals   map[string]*terminal
+	machineTerm map[string]string
+	ringCap     int
 }
 
 func NewHub(ringCap int) *Hub {
@@ -66,10 +81,12 @@ func NewHub(ringCap int) *Hub {
 		ringCap = 120
 	}
 	return &Hub{
-		agents:  map[string]*agentConn{},
-		state:   map[string]*machineState{},
-		pending: map[string]chan []protocol.Process{},
-		ringCap: ringCap,
+		agents:      map[string]*agentConn{},
+		state:       map[string]*machineState{},
+		pending:     map[string]chan []protocol.Process{},
+		terminals:   map[string]*terminal{},
+		machineTerm: map[string]string{},
+		ringCap:     ringCap,
 	}
 }
 
@@ -103,6 +120,11 @@ func (h *Hub) Unregister(machineID string, ac *agentConn) {
 		if st := h.state[machineID]; st != nil {
 			st.Online = false
 			st.LastSeen = time.Now()
+		}
+		if sid, ok := h.machineTerm[machineID]; ok {
+			if t := h.terminals[sid]; t != nil {
+				t.close()
+			}
 		}
 	}
 	h.mu.Unlock()
@@ -212,6 +234,67 @@ func (h *Hub) deliverProcesses(id string, procs []protocol.Process) {
 	h.mu.Unlock()
 	if ch != nil {
 		ch <- procs
+	}
+}
+
+// StartTerminal reserves the single terminal slot for a machine.
+func (h *Hub) StartTerminal(machineID, sessionID string) (*terminal, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if _, ok := h.machineTerm[machineID]; ok {
+		return nil, ErrTerminalBusy
+	}
+	t := &terminal{
+		id:   sessionID,
+		data: make(chan protocol.TermData, 256),
+		exit: make(chan protocol.TermExit, 1),
+		done: make(chan struct{}),
+	}
+	h.terminals[sessionID] = t
+	h.machineTerm[machineID] = sessionID
+	return t, nil
+}
+
+func (h *Hub) EndTerminal(sessionID string) {
+	h.mu.Lock()
+	t := h.terminals[sessionID]
+	delete(h.terminals, sessionID)
+	for machineID, sid := range h.machineTerm {
+		if sid == sessionID {
+			delete(h.machineTerm, machineID)
+		}
+	}
+	h.mu.Unlock()
+	if t != nil {
+		t.close()
+	}
+}
+
+func (h *Hub) deliverTermData(sessionID string, data protocol.TermData) {
+	h.mu.RLock()
+	t := h.terminals[sessionID]
+	h.mu.RUnlock()
+	if t == nil {
+		return
+	}
+	select {
+	case t.data <- data:
+	case <-t.done:
+	default:
+		// shortcut: drop output if the browser cannot keep up
+	}
+}
+
+func (h *Hub) deliverTermExit(sessionID string, exit protocol.TermExit) {
+	h.mu.RLock()
+	t := h.terminals[sessionID]
+	h.mu.RUnlock()
+	if t == nil {
+		return
+	}
+	select {
+	case t.exit <- exit:
+	default:
 	}
 }
 

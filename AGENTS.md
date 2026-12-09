@@ -81,7 +81,8 @@ make visual        # writes .visual/01-login.png, 02-list.png, 03-detail.png
 ```
 
 Override `BASE`, `ROOST_USER`, `ROOST_PASS`, `CDP`, or set `CHROME_PATH` to use
-local Chrome instead of Obscura.
+local Chrome instead of Obscura. Terminal capture requires `CHROME_PATH`:
+Obscura renders xterm but does not deliver live PTY output.
 
 ## Hard constraints (do not regress)
 
@@ -153,8 +154,7 @@ local Chrome instead of Obscura.
 
 ## Current status
 
-- M1 server control plane, M2 agent core, M3 dashboard and M4 processes are
-  implemented; see `ROADMAP.md`.
-- The terminal relay is not implemented yet.
+- M1 server control plane, M2 agent core, M3 dashboard, M4 processes and M5
+  terminal relay are implemented; see `ROADMAP.md`.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

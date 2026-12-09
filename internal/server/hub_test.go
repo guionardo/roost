@@ -37,3 +37,39 @@ func TestRequestProcessesOffline(t *testing.T) {
 		t.Fatalf("err = %v, want ErrAgentOffline", err)
 	}
 }
+
+func TestHubTerminalSession(t *testing.T) {
+	h := NewHub(4)
+	term, err := h.StartTerminal("m1", "s1")
+	if err != nil {
+		t.Fatalf("StartTerminal: %v", err)
+	}
+	if _, err := h.StartTerminal("m1", "s2"); !errors.Is(err, ErrTerminalBusy) {
+		t.Fatalf("second StartTerminal err = %v, want ErrTerminalBusy", err)
+	}
+
+	h.deliverTermData("s1", protocol.TermData{SessionID: "s1", Data: []byte("hi")})
+	select {
+	case got := <-term.data:
+		if string(got.Data) != "hi" {
+			t.Fatalf("data = %q", got.Data)
+		}
+	default:
+		t.Fatal("terminal data not delivered")
+	}
+
+	h.deliverTermExit("s1", protocol.TermExit{SessionID: "s1", Code: 2})
+	select {
+	case got := <-term.exit:
+		if got.Code != 2 {
+			t.Fatalf("exit code = %d", got.Code)
+		}
+	default:
+		t.Fatal("terminal exit not delivered")
+	}
+
+	h.EndTerminal("s1")
+	if _, err := h.StartTerminal("m1", "s3"); err != nil {
+		t.Fatalf("slot not released: %v", err)
+	}
+}
