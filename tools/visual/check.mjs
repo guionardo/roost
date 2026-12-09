@@ -61,7 +61,13 @@ const hasAddButton = await page.evaluate(() => {
 if (hasAddButton) {
   await page.waitForSelector(".modal-panel.narrow form", { timeout: 10000 });
   await page.screenshot({ path: `${out}/02b-add-machine.png` });
-  await page.evaluate(() => document.querySelector(".modal")?.remove());
+  await page.evaluate(() => {
+    document.querySelector(".modal-panel.narrow input[name=name]").value = "visual-check";
+    document.querySelector(".modal-panel.narrow button[type=submit]").click();
+  });
+  await page.waitForFunction(() => !!document.querySelector(".command code"), { timeout: 15000 });
+  await page.screenshot({ path: `${out}/02c-token.png` });
+  await page.evaluate(() => document.querySelectorAll(".modal").forEach((modal) => modal.remove()));
 }
 
 const href = await page.evaluate(() => {

@@ -116,9 +116,12 @@ a.row:hover { background: var(--panel-2); }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .modal-body { height: min(70vh, 640px); background: #0b0f14; padding: 8px; }
 .modal-body .xterm { height: 100%; }
-.modal-panel.narrow { width: min(460px, 100%); }
-.modal-body.form { height: auto; display: flex; flex-direction: column; gap: 10px; }
+.modal-panel.narrow { width: min(560px, 100%); }
+.modal-body.form { height: auto; max-height: 80vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
 .token { display: block; padding: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 6px; word-break: break-all; font-family: ui-monospace, monospace; }
+.command { display: flex; flex-direction: column; gap: 4px; }
+.command-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.command code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 button.danger { border-color: var(--danger); color: var(--danger); }
 

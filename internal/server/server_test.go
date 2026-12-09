@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -86,5 +87,64 @@ func TestMetricsHandlerIncludesUptime(t *testing.T) {
 	}
 	if !strings.Contains(body, "roost_agent_uptime_seconds") || !strings.Contains(body, " 567") {
 		t.Fatalf("agent uptime metric missing:\n%s", body)
+	}
+}
+
+func TestAgentDownload(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "roost-agent_linux_amd64"), []byte("binary"), 0o644); err != nil {
+		t.Fatalf("write asset: %v", err)
+	}
+	srv := New(store)
+	srv.AgentsDir = dir
+
+	req := httptest.NewRequest(http.MethodGet, "/download/agent/linux/amd64", nil)
+	req.SetPathValue("os", "linux")
+	req.SetPathValue("arch", "amd64")
+	rec := httptest.NewRecorder()
+	srv.handleAgentDownload(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "binary" {
+		t.Fatalf("download status=%d body=%q", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/octet-stream" {
+		t.Fatalf("content type = %q", got)
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/download/agent/linux/ppc", nil)
+	req.SetPathValue("os", "linux")
+	req.SetPathValue("arch", "ppc")
+	rec = httptest.NewRecorder()
+	srv.handleAgentDownload(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown platform status = %d", rec.Code)
+	}
+}
+
+func TestInstallerDownload(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "install-agent.sh"), []byte("#!/bin/sh\n"), 0o644); err != nil {
+		t.Fatalf("write installer: %v", err)
+	}
+	srv := New(store)
+	srv.AgentsDir = dir
+
+	rec := httptest.NewRecorder()
+	srv.serveDownload(rec, httptest.NewRequest(http.MethodGet, "/download/install-agent.sh", nil), "install-agent.sh", "text/plain; charset=utf-8")
+	if rec.Code != http.StatusOK || rec.Body.String() != "#!/bin/sh\n" {
+		t.Fatalf("installer status=%d body=%q", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	srv.serveDownload(rec, httptest.NewRequest(http.MethodGet, "/download/install-agent.ps1", nil), "install-agent.ps1", "text/plain; charset=utf-8")
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing installer status = %d", rec.Code)
 	}
 }

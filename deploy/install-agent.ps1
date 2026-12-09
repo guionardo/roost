@@ -2,7 +2,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$Server,
     [Parameter(Mandatory = $true)][string]$Token,
-    [string]$Repo = "guionardo/roost",
     [string]$Binary = ""
 )
 
@@ -20,7 +19,7 @@ if ($Binary -ne "") {
     if (-not (Test-Path $Binary)) { throw "binary not found: $Binary" }
     Copy-Item $Binary $exe -Force
 } else {
-    $url = "https://github.com/$Repo/releases/latest/download/roost-agent_windows_amd64.exe"
+    $url = $Server.TrimEnd('/') + "/download/agent/windows/amd64"
     Write-Host "downloading $url"
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
 }

@@ -410,7 +410,37 @@ async function loadProcesses(box, id) {
   }
 }
 
+function commandBlock(label, command) {
+  return h(
+    "div",
+    { class: "command" },
+    h(
+      "div",
+      { class: "command-head" },
+      h("span", { class: "muted" }, label),
+      h(
+        "button",
+        {
+          class: "ghost",
+          onClick: async () => {
+            try {
+              await navigator.clipboard.writeText(command);
+            } catch {}
+          },
+        },
+        "Copy",
+      ),
+    ),
+    h("code", { class: "token" }, command),
+  );
+}
+
 function showToken(name, token) {
+  const origin = location.origin;
+  const isLocal = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
+  const shell = `curl -fsSL ${origin}/download/install-agent.sh | sudo sh -s -- --server ${origin} --token ${token}`;
+  const mac = `curl -fsSL ${origin}/download/install-agent.sh | sh -s -- --server ${origin} --token ${token}`;
+  const win = `irm ${origin}/download/install-agent.ps1 -OutFile $env:TEMP\\install-agent.ps1; & $env:TEMP\\install-agent.ps1 -Server ${origin} -Token ${token}`;
   const modal = h(
     "div",
     { class: "modal" },
@@ -427,6 +457,7 @@ function showToken(name, token) {
         "div",
         { class: "modal-body form" },
         h("p", { class: "muted" }, "Copy this token now. It is shown only once."),
+        h("h2", {}, "Machine token"),
         h("code", { class: "token" }, token),
         h(
           "button",
@@ -438,8 +469,14 @@ function showToken(name, token) {
               } catch {}
             },
           },
-          "Copy",
+          "Copy token",
         ),
+        isLocal
+          ? h("p", { class: "muted" }, "You opened the dashboard on localhost; use the server's LAN address in these commands for other machines.")
+          : null,
+        commandBlock("Linux (root)", shell),
+        commandBlock("macOS", mac),
+        commandBlock("Windows PowerShell (admin)", win),
       ),
     ),
   );

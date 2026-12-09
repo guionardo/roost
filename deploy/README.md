@@ -27,27 +27,41 @@ Builds, into `dist/`:
 Pushing a `v*` tag runs `.github/workflows/release.yml` and publishes `dist/*`
 to the GitHub release.
 
+## Server-hosted installers
+
+The server serves these from `-agents-dir` (default `agents`):
+
+- `/download/install-agent.sh`
+- `/download/install-agent.ps1`
+- `/download/agent/<os>/<arch>` → `roost-agent_<os>_<arch>[.exe]`
+
+`make release` copies both scripts into `dist/`; put the agent binaries and
+scripts in the server's agents directory. Downloads are unauthenticated (public
+artifacts).
+
 ## One-command agent install
+
+The dashboard shows these commands after creating a machine:
 
 ```bash
 # Linux (root)
-curl -fsSL https://raw.githubusercontent.com/guionardo/roost/main/deploy/install-agent.sh \
-  | sudo sh -s -- --server https://roost.example.com --token <machine-token>
+curl -fsSL http://<roost-host>:8080/download/install-agent.sh \
+  | sudo sh -s -- --server http://<roost-host>:8080 --token <machine-token>
 
 # macOS
-curl -fsSL https://raw.githubusercontent.com/guionardo/roost/main/deploy/install-agent.sh \
-  | sh -s -- --server https://roost.example.com --token <machine-token>
+curl -fsSL http://<roost-host>:8080/download/install-agent.sh \
+  | sh -s -- --server http://<roost-host>:8080 --token <machine-token>
 ```
 
 ```powershell
 # Windows (Administrator)
-irm https://raw.githubusercontent.com/guionardo/roost/main/deploy/install-agent.ps1 -OutFile $env:TEMP\install-agent.ps1
-& $env:TEMP\install-agent.ps1 -Server https://roost.example.com -Token <machine-token>
+irm http://<roost-host>:8080/download/install-agent.ps1 -OutFile $env:TEMP\install-agent.ps1
+& $env:TEMP\install-agent.ps1 -Server http://<roost-host>:8080 -Token <machine-token>
 ```
 
-Add `--repo owner/repo` (or `-Repo`) if you forked the project. `--binary`/`-Binary`
-installs a local build instead of downloading. `install-agent.sh --dry-run`
-prints the plan without changing anything.
+Use the HTTPS public URL when installing over Cloudflare Tunnel. `--binary`/
+`-Binary` installs a local build. `install-agent.sh --dry-run` prints the plan
+without changing anything.
 
 The token is stored root/admin-only (`/etc/roost/agent.conf`,
 `C:\ProgramData\Roost\agent-token`) and read by a wrapper service.

@@ -20,6 +20,7 @@ func main() {
 	addr := flag.String("addr", ":8080", "HTTP listen address")
 	dataPath := flag.String("data", "data/control.json", "control store path")
 	metricsAddr := flag.String("metrics-addr", "127.0.0.1:9091", "Prometheus metrics listen address (empty disables)")
+	agentsDir := flag.String("agents-dir", "agents", "directory with agent binaries and installers")
 	adminUser := flag.String("admin-user", "", "bootstrap admin username")
 	adminPass := flag.String("admin-pass", "", "bootstrap admin password")
 	flag.Parse()
@@ -51,6 +52,7 @@ func main() {
 	defer stop()
 
 	srv := server.New(store)
+	srv.AgentsDir = *agentsDir
 	go store.Run(ctx.Done(), 5*time.Minute)
 
 	if *metricsAddr != "" {

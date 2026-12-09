@@ -116,6 +116,7 @@ Windows ConPTY stays deferred.
 - [x] Cloudflare Tunnel docs for WAN (`deploy/cloudflare-tunnel/`, ADR-0009)
 - [x] Release builds: `make release` + tag-driven GitHub workflow
 - [x] One-command agent install: `deploy/install-agent.sh` / `.ps1`
+- [x] Server-hosted agent binaries/installers and dashboard-generated commands
 
 **Exit:** reproducible deploy on the board and one-command agent install.
 

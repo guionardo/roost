@@ -9,7 +9,7 @@ under systemd.
 GOOS=linux GOARCH=arm GOARM=7 go build -ldflags="-s -w" -o roost ./cmd/server
 GOOS=linux GOARCH=arm GOARM=7 go build -ldflags="-s -w" -o roost-agent ./cmd/agent
 
-ssh root@<board> 'mkdir -p /opt/roost /var/lib/roost /etc/roost'
+ssh root@<board> 'mkdir -p /opt/roost /opt/roost/agents /var/lib/roost /etc/roost'
 scp roost roost-agent root@<board>:/opt/roost/
 ssh root@<board> 'chmod 755 /opt/roost/roost /opt/roost/roost-agent'
 ```
@@ -41,6 +41,16 @@ Create a machine token with the dashboard or API, then:
 ```bash
 printf '%s' '<machine-token>' | ssh root@<board> 'umask 077; cat > /etc/roost/agent-token'
 ssh root@<board> 'systemctl enable --now roost-agent'
+```
+
+## Server-hosted installers
+
+Put the release assets and installers in `/opt/roost/agents`; the service serves
+`/download/agent/<os>/<arch>`, `/download/install-agent.sh` and
+`/download/install-agent.ps1` from there.
+
+```bash
+scp dist/roost-agent_* dist/install-agent.* root@<board>:/opt/roost/agents/
 ```
 
 ## Exposure

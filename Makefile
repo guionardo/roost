@@ -54,6 +54,7 @@ release:        ## Cross-build release binaries + SHA256SUMS into dist/
 	GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_arm64 ./cmd/agent
 	GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_amd64 ./cmd/agent
 	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_windows_amd64.exe ./cmd/agent
+	cp deploy/install-agent.sh deploy/install-agent.ps1 $(DIST)/
 	cd $(DIST) && $(SHA256) * > SHA256SUMS
 	@echo "release $(VERSION) ready in $(DIST)/"
 	@ls -lh $(DIST)

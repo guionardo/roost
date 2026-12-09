@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,20 +23,30 @@ import (
 // Version is stamped at build time by main.
 var Version = "dev"
 
+var agentAssets = map[string]string{
+	"linux/amd64":   "roost-agent_linux_amd64",
+	"linux/armv7":   "roost-agent_linux_armv7",
+	"darwin/arm64":  "roost-agent_darwin_arm64",
+	"darwin/amd64":  "roost-agent_darwin_amd64",
+	"windows/amd64": "roost-agent_windows_amd64.exe",
+}
+
 type Server struct {
-	Store    *Store
-	Hub      *Hub
-	Auth     *Auth
-	mux      *http.ServeMux
-	upgrader websocket.Upgrader
+	Store     *Store
+	Hub       *Hub
+	Auth      *Auth
+	AgentsDir string
+	mux       *http.ServeMux
+	upgrader  websocket.Upgrader
 }
 
 func New(store *Store) *Server {
 	s := &Server{
-		Store: store,
-		Hub:   NewHub(120),
-		Auth:  NewAuth(store),
-		mux:   http.NewServeMux(),
+		Store:     store,
+		Hub:       NewHub(120),
+		Auth:      NewAuth(store),
+		AgentsDir: "agents",
+		mux:       http.NewServeMux(),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
@@ -53,6 +65,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/login", s.Auth.Login)
 	s.mux.HandleFunc("POST /api/logout", s.Auth.Logout)
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
+	s.mux.HandleFunc("GET /download/agent/{os}/{arch}", s.handleAgentDownload)
+	s.mux.HandleFunc("GET /download/install-agent.sh", func(w http.ResponseWriter, r *http.Request) {
+		s.serveDownload(w, r, "install-agent.sh", "text/plain; charset=utf-8")
+	})
+	s.mux.HandleFunc("GET /download/install-agent.ps1", func(w http.ResponseWriter, r *http.Request) {
+		s.serveDownload(w, r, "install-agent.ps1", "text/plain; charset=utf-8")
+	})
 	s.mux.Handle("GET /api/me", s.Auth.Require(http.HandlerFunc(s.Auth.Me)))
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
@@ -302,6 +321,27 @@ func (s *Server) handleRegenerateToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Hub.Disconnect(id)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
+	name, ok := agentAssets[r.PathValue("os")+"/"+r.PathValue("arch")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.serveDownload(w, r, name, "application/octet-stream")
+}
+
+func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, name, contentType string) {
+	path := filepath.Join(s.AgentsDir, name)
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	http.ServeFile(w, r, path)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

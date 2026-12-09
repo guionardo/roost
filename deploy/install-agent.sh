@@ -4,7 +4,6 @@ set -eu
 
 SERVER=${ROOST_SERVER:-}
 TOKEN=${ROOST_TOKEN:-}
-REPO=${ROOST_REPO:-guionardo/roost}
 BINARY=${ROOST_BINARY:-}
 DRY_RUN=0
 
@@ -14,12 +13,12 @@ Usage: install-agent.sh --server URL --token TOKEN [options]
 
   --server URL   Roost server base URL (http:// or https://)
   --token TOKEN  Machine token from the dashboard
-  --repo O/R     GitHub repo for release downloads (default guionardo/roost)
   --binary PATH  Install a local binary instead of downloading
   --dry-run      Print what would happen, change nothing
   -h, --help     Show this help
 
-Environment: ROOST_SERVER, ROOST_TOKEN, ROOST_REPO, ROOST_BINARY
+Downloads the agent from <server>/download/agent/<os>/<arch>.
+Environment: ROOST_SERVER, ROOST_TOKEN, ROOST_BINARY
 EOF
 }
 
@@ -31,7 +30,6 @@ while [ "$#" -gt 0 ]; do
   case "$1" in
     --server) need_value "$@"; SERVER=$2; shift 2 ;;
     --token) need_value "$@"; TOKEN=$2; shift 2 ;;
-    --repo) need_value "$@"; REPO=$2; shift 2 ;;
     --binary) need_value "$@"; BINARY=$2; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -76,11 +74,10 @@ if [ -n "$BINARY" ]; then
   [ -f "$BINARY" ] || { echo "binary not found: $BINARY" >&2; exit 1; }
   SRC=$BINARY
 else
-  ASSET="roost-agent_${os}_${arch}"
-  URL="https://github.com/${REPO}/releases/latest/download/${ASSET}"
+  URL="${SERVER%/}/download/agent/${os}/${arch}"
   echo "downloading ${URL}"
   if [ "$DRY_RUN" = 1 ]; then
-    SRC="(download ${ASSET})"
+    SRC="(download ${os}/${arch})"
   else
     TMP=$(mktemp)
     curl -fsSL "$URL" -o "$TMP"
