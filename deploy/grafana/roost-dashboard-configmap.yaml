@@ -1,0 +1,126 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: roost-grafana-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  roost-dashboard.json: |-
+    {
+      "uid": "roost",
+      "title": "Roost",
+      "tags": ["roost"],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "30s",
+      "time": {"from": "now-6h", "to": "now"},
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "label": "Data source",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {},
+            "hide": 0,
+            "includeAll": false,
+            "multi": false,
+            "refresh": 1
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "stat",
+          "title": "Machines online",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 0, "y": 0, "w": 6, "h": 4},
+          "targets": [{"refId": "A", "expr": "sum(roost_up)", "instant": true}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {"color": "red", "value": null},
+                  {"color": "green", "value": 1}
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": 2,
+          "type": "stat",
+          "title": "Machines registered",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 6, "y": 0, "w": 6, "h": 4},
+          "targets": [{"refId": "A", "expr": "count(roost_up)", "instant": true}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
+          "fieldConfig": {"defaults": {"unit": "short"}}
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "CPU %",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "roost_cpu_percent", "legendFormat": "{{name}}"}],
+          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}}
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Memory %",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "100 * roost_mem_used_bytes / roost_mem_total_bytes", "legendFormat": "{{name}}"}],
+          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}}
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Disk %",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "100 * roost_disk_used_bytes / roost_disk_total_bytes", "legendFormat": "{{name}}"}],
+          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}}
+        },
+        {
+          "id": 6,
+          "type": "timeseries",
+          "title": "Uptime",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "roost_uptime_seconds", "legendFormat": "{{name}}"}],
+          "fieldConfig": {"defaults": {"unit": "s"}}
+        },
+        {
+          "id": 7,
+          "type": "table",
+          "title": "Machines",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "roost_up", "format": "table", "instant": true}],
+          "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {"Time": true, "__name__": true, "job": true, "instance": true},
+                "renameByName": {
+                  "machine": "ID",
+                  "name": "Machine",
+                  "hostname": "Host",
+                  "os": "OS",
+                  "Value": "Up"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }

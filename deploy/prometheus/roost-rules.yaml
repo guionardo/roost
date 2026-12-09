@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: roost
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: roost
+      rules:
+        - alert: RoostMachineOffline
+          expr: roost_up == 0
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Roost machine {{ $labels.name }} is offline"
+            description: "{{ $labels.name }} ({{ $labels.hostname }}) has not reported to the Roost server for 2 minutes."

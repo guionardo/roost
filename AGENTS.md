@@ -30,6 +30,7 @@ internal/server/   control plane: auth, control store, hub, HTTP, terminal relay
 internal/agent/    collectors, activity detection, PTY, WSS client
 web/               dashboard asset package (embed.go)
 web/static/        plain HTML/JS/CSS + vendored xterm.js, embedded with go:embed
+deploy/            Prometheus/Grafana manifests for the k3s stack
 docs/adr/          architecture decision records
 ```
 
@@ -158,5 +159,7 @@ Obscura renders xterm but does not deliver live PTY output.
 
 - M1 server control plane, M2 agent core, M3 dashboard, M4 processes, M5
   terminal relay and M6 management/hardening are implemented; see `ROADMAP.md`.
+- M7 Prometheus/Grafana manifests are in `deploy/`; setting the real scrape
+  target and verifying data/alert in the cluster are pending.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

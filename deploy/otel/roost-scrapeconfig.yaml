@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: roost
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: roost
+  scrapeInterval: 30s
+  scrapeTimeout: 10s
+  metricsPath: /metrics
+  staticConfigs:
+    - targets:
+        # Replace with the Roost host and port the Prometheus pod can reach.
+        # The server must listen on a reachable address, e.g. -metrics-addr :9091.
+        - roost.lan:9091
+      labels:
+        job: roost

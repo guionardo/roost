@@ -16,7 +16,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M4 | Processes on demand | done |
 | M5 | Terminal relay (Linux/macOS) | done |
 | M6 | Machine management and hardening | done |
-| M7 | OTEL/Grafana integration | next |
+| M7 | OTEL/Grafana integration | in progress |
 | M8 | Packaging and deployment | planned |
 | — | Deferred backlog | deferred |
 
@@ -99,12 +99,13 @@ Windows ConPTY stays deferred.
 
 **Exit:** operator can provision and revoke machines end-to-end.
 
-## M7 — OTEL/Grafana integration
+## M7 — Prometheus/Grafana integration (in progress)
 
-- [ ] Configure the k3s collector (`monitoring` namespace) to scrape `/metrics`
-- [ ] Document the Prometheus receiver config
-- [ ] Grafana dashboard for CPU/mem/disk/up
-- [ ] Alert on `roost_up == 0`
+- [x] Prometheus `ScrapeConfig` for kube-prometheus-stack (collector is Helm/Flux-managed)
+- [x] Document scrape setup and metrics listener exposure
+- [x] Grafana dashboard ConfigMap (CPU/mem/disk/uptime/up)
+- [x] PrometheusRule: `RoostMachineOffline` when `roost_up == 0`
+- [ ] Set the real Roost target and verify data + alert in the cluster
 
 **Exit:** durable history visible in Grafana, alerts firing.
 

@@ -19,8 +19,11 @@ and flash wear). The collector can reach the server over the LAN.
   resets on server restart.
 - **Durable history is owned by Grafana.** The server exposes current gauges in
   Prometheus text format at a separate metrics listener (default
-  `127.0.0.1:9091`, configurable). The OTEL collector's `prometheus` receiver
-  scrapes it and exports to the Grafana backend.
+  `127.0.0.1:9091`, configurable). Any Prometheus-compatible scraper can scrape
+  it; this deployment uses a kube-prometheus-stack `ScrapeConfig` (the OTEL
+  collector is Helm/Flux-managed). When the scraper runs on another host, listen
+  on a reachable LAN address (e.g. `:9091`) and firewall it — the endpoint is
+  unauthenticated.
 
 Example series:
 
@@ -44,7 +47,8 @@ roost_last_seen_seconds{...} ...
 - Zero metric writes to eMMC; no TSDB in the server.
 - Pull model: the collector does the scraping, the server only renders current
   gauges — the leanest option for this board.
-- Requires a `prometheus` receiver in the operator's collector config (one-time).
+- Requires a scrape configuration (a `ScrapeConfig` or a collector receiver),
+  provisioned once.
 - History and long retention depend on Grafana; the local sparkline is not
   durable.
 - If the collector cannot scrape the server (network topology), switch to the
