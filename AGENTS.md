@@ -14,10 +14,11 @@ relays interactive terminals.
 - Module starts at `go 1.27.4`; agents target Linux, Windows and macOS; the
   server targets Linux.
 
-The product spec lives in [`SPECS.md`](./SPECS.md). Architectural decisions live
-as ADRs in [`docs/adr/`](./docs/adr/) — **read the relevant ADR before changing a
-decision, and add or amend one when you make a new one.** ADRs prevail where they
-diverge from `SPECS.md`.
+The product spec lives in [`SPECS.md`](./SPECS.md) and the development plan in
+[`ROADMAP.md`](./ROADMAP.md). Architectural decisions live as ADRs in
+[`docs/adr/`](./docs/adr/) — **read the relevant ADR before changing a decision,
+and add or amend one when you make a new one.** ADRs prevail where they diverge
+from `SPECS.md`.
 
 ## Repository layout
 

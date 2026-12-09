@@ -1,0 +1,130 @@
+# Roost roadmap
+
+Tracking the development milestones. Update this file in the same commit that
+changes a status.
+
+Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
+
+## Status at a glance
+
+| Milestone | Scope | Status |
+|-----------|-------|--------|
+| M0 | Decisions and docs | done |
+| M1 | Server control plane | done |
+| M2 | Agent core (collectors, WSS, reconnect) | next |
+| M3 | Dashboard live view | planned |
+| M4 | Processes on demand | planned |
+| M5 | Terminal relay (Linux/macOS) | planned |
+| M6 | Machine management and hardening | planned |
+| M7 | OTEL/Grafana integration | planned |
+| M8 | Packaging and deployment | planned |
+| — | Deferred backlog | deferred |
+
+Measured so far: armv7 server binary **7.1 MB**; host RSS **~15 MB** while
+serving (not yet measured on the NanoPi).
+
+## M0 — Decisions and docs (done)
+
+- [x] ADRs 0001–0013 under `docs/adr/`
+- [x] `AGENTS.md` contributor/agent guide
+- [x] `SPECS.md` aligned (macOS agents, JSON control store)
+- [x] Repo/name decision: Roost
+
+## M1 — Server control plane (done)
+
+- [x] Atomic JSON control store, 0600, debounced `last_seen` flush (ADR-0003)
+- [x] bcrypt users + HS256 JWT cookie; per-machine token (SHA-256 hash) (ADR-0005)
+- [x] In-memory hub: online state, latest metrics, sparkline ring (ADR-0004)
+- [x] Agent WebSocket endpoint with bearer-token auth (ADR-0002)
+- [x] `POST/GET /api/machines`, `DELETE /api/machines/{id}`, login/logout/me
+- [x] Prometheus `roost_*` metrics handler on a separate listener (ADR-0004)
+- [x] Embedded static dashboard placeholder (`go:embed`) (ADR-0013)
+- [x] Store/auth tests; `go fix` + tests pre-commit gate; armv7 cross-build
+
+## M2 — Agent core (next)
+
+Goal: a real agent connects, identifies itself, and streams metrics.
+
+- [ ] `cmd/agent` flags: server URL, token, heartbeat/metrics intervals
+- [ ] Outbound WSS client, `Authorization: Bearer`, keepalive
+- [ ] Exponential-backoff reconnect forever
+- [ ] `register` payload: hostname, os, arch, version, hashed hardware id (`mid`)
+- [ ] Heartbeat loop
+- [ ] Collectors via `gopsutil/v4`: CPU, memory, disk
+- [ ] Metrics push loop
+- [ ] Build tags for linux/windows/macos; cross-build all four targets
+
+**Exit:** agent shows `online: true` in `/api/machines`, samples appear on
+`/metrics`, and it reconnects after a server restart.
+
+## M3 — Dashboard live view
+
+- [ ] Login page and session handling
+- [ ] Machine list: online/offline, last seen, current CPU/mem/disk
+- [ ] Machine detail with sparkline from the hub ring
+- [ ] Live updates (dashboard WS or polling; decide at implementation)
+- [ ] Logout and error states
+
+**Exit:** LAN browser can log in and watch machines update with no build step.
+
+## M4 — Processes on demand
+
+- [ ] `get_processes` request/response with correlation IDs
+- [ ] Agent process collector, top-N by CPU
+- [ ] Server pending-response map with timeout
+- [ ] Dashboard process table, fetched on demand
+
+**Exit:** clicking a machine lists its processes without periodic cost.
+
+## M5 — Terminal relay (Linux/macOS)
+
+- [ ] Agent PTY via `creack/pty` (build-tagged)
+- [ ] `term_open`/`term_data`/`term_resize`/`term_close` relay
+- [ ] Server terminal WS; one session per machine lock
+- [ ] Vendored `xterm.js` UI
+
+**Exit:** interactive shell from the dashboard; relay has a unit test.
+Windows ConPTY stays deferred.
+
+## M6 — Machine management and hardening
+
+- [ ] Create-machine UI (token shown once), delete/regenerate token
+- [ ] Login rate limiting, request size limits, timeouts
+- [ ] Decide per-machine terminal authorization (currently any user)
+- [ ] Health endpoint and version stamping
+
+**Exit:** operator can provision and revoke machines end-to-end.
+
+## M7 — OTEL/Grafana integration
+
+- [ ] Configure the k3s collector (`monitoring` namespace) to scrape `/metrics`
+- [ ] Document the Prometheus receiver config
+- [ ] Grafana dashboard for CPU/mem/disk/up
+- [ ] Alert on `roost_up == 0`
+
+**Exit:** durable history visible in Grafana, alerts firing.
+
+## M8 — Packaging and deployment
+
+- [ ] systemd unit example for the server
+- [ ] Cloudflare Tunnel docs for WAN (ADR-0009)
+- [ ] Release builds: armv7 server; linux/darwin/windows agents
+- [ ] Deploy notes for the NanoPi NEO Air
+
+**Exit:** reproducible deploy on the board and one-command agent install.
+
+## Deferred backlog
+
+- [-] Windows ConPTY terminal (v1.1, ADR-0007)
+- [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
+- [-] Agent self-update (`guionardo/go/release` embed blocker, ADR-0012)
+- [-] Android agent
+- [-] Multiple terminal sessions per machine
+- [-] Session recording (out of v1 scope)
+- [-] Per-machine terminal allowlist
+
+## Working agreement
+
+- One milestone is a releasable slice; keep exit criteria small.
+- Every commit passes `make check` (gofmt, `go fix`, vet, tests).
+- Architecture changes update or add an ADR.
