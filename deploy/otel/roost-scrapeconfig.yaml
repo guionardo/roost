@@ -10,6 +10,11 @@ spec:
   scrapeInterval: 30s
   scrapeTimeout: 10s
   metricsPath: /metrics
+  authorization:
+    type: Bearer
+    credentials:
+      name: roost-metrics
+      key: token
   staticConfigs:
     - targets:
         # NanoPi NEO Air on the LAN. Prometheus must be able to reach this.

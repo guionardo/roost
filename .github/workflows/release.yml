@@ -17,7 +17,16 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build release assets
-        run: make release VERSION="${GITHUB_REF_NAME}"
+        env:
+          AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+        run: |
+          if [ -z "$AGENT_SIGNING_KEY" ]; then
+            echo "AGENT_SIGNING_KEY repository secret is required for a signed manifest" >&2
+            exit 1
+          fi
+          printf '%s\n' "$AGENT_SIGNING_KEY" > "$RUNNER_TEMP/agent-signing.key"
+          chmod 600 "$RUNNER_TEMP/agent-signing.key"
+          make release VERSION="${GITHUB_REF_NAME}" SIGNING_KEY="$RUNNER_TEMP/agent-signing.key"
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:

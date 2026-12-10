@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,12 +33,13 @@ var agentAssets = map[string]string{
 }
 
 type Server struct {
-	Store     *Store
-	Hub       *Hub
-	Auth      *Auth
-	AgentsDir string
-	mux       *http.ServeMux
-	upgrader  websocket.Upgrader
+	Store        *Store
+	Hub          *Hub
+	Auth         *Auth
+	AgentsDir    string
+	MetricsToken string
+	mux          *http.ServeMux
+	upgrader     websocket.Upgrader
 }
 
 func New(store *Store) *Server {
@@ -76,6 +78,7 @@ func (s *Server) routes() {
 		s.serveDownload(w, r, "manifest.json", "application/json")
 	})
 	s.mux.Handle("GET /api/me", s.Auth.Require(http.HandlerFunc(s.Auth.Me)))
+	s.mux.Handle("POST /api/password", s.Auth.Require(http.HandlerFunc(s.Auth.ChangePassword)))
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("DELETE /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineDelete)))
@@ -379,6 +382,11 @@ func bearerToken(r *http.Request) string {
 	return ""
 }
 
+func bearerMatches(r *http.Request, want string) bool {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	return ok && subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1
+}
+
 func (s *Server) agentWriter(ac *agentConn) {
 	ping := time.NewTicker(30 * time.Second)
 	defer ping.Stop()
@@ -455,7 +463,12 @@ func (s *Server) agentReader(ac *agentConn) {
 // MetricsHandler renders current gauges in Prometheus text format for the OTEL
 // collector's prometheus receiver (ADR-0004).
 func (s *Server) MetricsHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.MetricsToken != "" && !bearerMatches(r, s.MetricsToken) {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="roost"`)
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		fmt.Fprintln(w, "# HELP roost_up Whether the agent is connected.")
 		fmt.Fprintln(w, "# TYPE roost_up gauge")

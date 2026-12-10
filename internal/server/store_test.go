@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guionardo/roost/internal/protocol"
 )
@@ -137,5 +138,51 @@ func TestStoreJWTSecretIsStable(t *testing.T) {
 	defer reopened.Close()
 	if string(reopened.JWTSecret()) != first {
 		t.Fatal("jwt secret should be stable across restarts")
+	}
+}
+
+func TestStoreChangePassword(t *testing.T) {
+	s, path := openTemp(t)
+	if _, err := s.EnsureUser("admin", "oldpass1"); err != nil {
+		t.Fatalf("EnsureUser: %v", err)
+	}
+	if ok, err := s.ChangePassword("admin", "wrongpass", "newpass123"); err != nil || ok {
+		t.Fatalf("wrong current: ok=%v err=%v", ok, err)
+	}
+	firstSecret := string(s.JWTSecret())
+	if ok, err := s.ChangePassword("admin", "oldpass1", "newpass123"); err != nil || !ok {
+		t.Fatalf("ChangePassword: ok=%v err=%v", ok, err)
+	}
+	if s.CheckUser("admin", "oldpass1") || !s.CheckUser("admin", "newpass123") {
+		t.Fatal("password should be replaced")
+	}
+	if string(s.JWTSecret()) == firstSecret {
+		t.Fatal("jwt secret should rotate")
+	}
+
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	if !reopened.CheckUser("admin", "newpass123") {
+		t.Fatal("new password should survive reopen")
+	}
+}
+
+func TestStoreLoginAttemptsPersist(t *testing.T) {
+	s, path := openTemp(t)
+	attempts := map[string]LoginAttempt{"192.0.2.1": {Count: 3, Reset: time.Now().Add(time.Minute).Unix()}}
+	if err := s.SaveLoginAttempts(attempts); err != nil {
+		t.Fatalf("SaveLoginAttempts: %v", err)
+	}
+	reopened, err := OpenStore(path)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer reopened.Close()
+	got := reopened.LoginAttempts()["192.0.2.1"]
+	if got.Count != 3 || got.Reset != attempts["192.0.2.1"].Reset {
+		t.Fatalf("attempts not persisted: %+v", got)
 	}
 }

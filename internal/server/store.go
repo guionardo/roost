@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -36,11 +37,17 @@ type Machine struct {
 	LastSeen   int64  `json:"last_seen,omitempty"`
 }
 
+type LoginAttempt struct {
+	Count int   `json:"count"`
+	Reset int64 `json:"reset"`
+}
+
 type controlData struct {
-	Version   int       `json:"version"`
-	JWTSecret string    `json:"jwt_secret"`
-	Users     []User    `json:"users"`
-	Machines  []Machine `json:"machines"`
+	Version       int                     `json:"version"`
+	JWTSecret     string                  `json:"jwt_secret"`
+	Users         []User                  `json:"users"`
+	Machines      []Machine               `json:"machines"`
+	LoginAttempts map[string]LoginAttempt `json:"login_attempts,omitempty"`
 }
 
 // Store is the whole control plane held in memory and persisted as one atomic
@@ -142,6 +149,34 @@ func (s *Store) CheckUser(username, password string) bool {
 		}
 	}
 	return false
+}
+
+// ChangePassword verifies the current password, stores the new one and rotates
+// the JWT secret so existing sessions are invalidated.
+func (s *Store) ChangePassword(username, current, next string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Users {
+		if s.data.Users[i].Username != username {
+			continue
+		}
+		if bcrypt.CompareHashAndPassword([]byte(s.data.Users[i].PassHash), []byte(current)) != nil {
+			return false, nil
+		}
+		hash, err := bcrypt.GenerateFromPassword([]byte(next), bcrypt.DefaultCost)
+		if err != nil {
+			return false, err
+		}
+		secret, err := randomB64(32)
+		if err != nil {
+			return false, err
+		}
+		s.data.Users[i].PassHash = string(hash)
+		s.data.JWTSecret = secret
+		s.dirty = true
+		return true, s.saveLocked()
+	}
+	return false, nil
 }
 
 // AddMachine creates a machine and returns its plaintext token (shown once).
@@ -256,6 +291,22 @@ func (s *Store) Machines() []Machine {
 	out := make([]Machine, len(s.data.Machines))
 	copy(out, s.data.Machines)
 	return out
+}
+
+func (s *Store) LoginAttempts() map[string]LoginAttempt {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make(map[string]LoginAttempt, len(s.data.LoginAttempts))
+	maps.Copy(out, s.data.LoginAttempts)
+	return out
+}
+
+func (s *Store) SaveLoginAttempts(attempts map[string]LoginAttempt) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.LoginAttempts = attempts
+	s.dirty = true
+	return s.saveLocked()
 }
 
 // Flush persists in-memory changes if any.

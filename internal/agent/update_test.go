@@ -1,6 +1,13 @@
 package agent
 
-import "testing"
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
+	"testing"
+
+	"github.com/guionardo/roost/internal/protocol"
+)
 
 func TestHTTPBase(t *testing.T) {
 	cases := []struct {
@@ -34,5 +41,40 @@ func TestUpdateKeyFor(t *testing.T) {
 		if got := updateKeyFor(tc.goos, tc.goarch); got != tc.want {
 			t.Errorf("updateKeyFor(%q,%q) = %q; want %q", tc.goos, tc.goarch, got, tc.want)
 		}
+	}
+}
+
+func TestVerifyManifest(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	old := UpdatePublicKey
+	UpdatePublicKey = base64.StdEncoding.EncodeToString(pub)
+	t.Cleanup(func() { UpdatePublicKey = old })
+
+	manifest := protocol.AgentManifest{
+		Version: "v1",
+		Assets:  map[string]protocol.AgentAsset{"linux/amd64": {File: "agent", SHA256: "abc"}},
+	}
+	payload, err := manifest.SignedBytes()
+	if err != nil {
+		t.Fatalf("SignedBytes: %v", err)
+	}
+	manifest.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload))
+	if err := verifyManifest(manifest); err != nil {
+		t.Fatalf("valid manifest rejected: %v", err)
+	}
+
+	tampered := manifest
+	tampered.Version = "v2"
+	if err := verifyManifest(tampered); err == nil {
+		t.Fatal("tampered manifest accepted")
+	}
+
+	unsigned := manifest
+	unsigned.Signature = ""
+	if err := verifyManifest(unsigned); err == nil {
+		t.Fatal("unsigned manifest accepted")
 	}
 }

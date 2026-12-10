@@ -2,9 +2,12 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,6 +23,9 @@ import (
 )
 
 const updateInterval = 6 * time.Hour
+
+// UpdatePublicKey is the base64 Ed25519 public key trusted for agent manifests.
+var UpdatePublicKey = "v9Ca3gM7wzgC95pIBrUibTf1JEu6Z6Oj4R2hCr81uBo="
 
 func (a *Agent) updateLoop(ctx context.Context) {
 	if !canSelfUpdate() {
@@ -92,7 +98,32 @@ func fetchManifest(ctx context.Context, client *http.Client, base string) (proto
 		return manifest, fmt.Errorf("manifest: %s", resp.Status)
 	}
 	err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&manifest)
-	return manifest, err
+	if err != nil {
+		return manifest, err
+	}
+	if err := verifyManifest(manifest); err != nil {
+		return manifest, err
+	}
+	return manifest, nil
+}
+
+func verifyManifest(manifest protocol.AgentManifest) error {
+	key, err := base64.StdEncoding.DecodeString(UpdatePublicKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return errors.New("agent update public key is not configured")
+	}
+	signature, err := base64.StdEncoding.DecodeString(manifest.Signature)
+	if err != nil || len(signature) != ed25519.SignatureSize {
+		return errors.New("agent manifest is not signed")
+	}
+	payload, err := manifest.SignedBytes()
+	if err != nil {
+		return err
+	}
+	if !ed25519.Verify(ed25519.PublicKey(key), payload, signature) {
+		return errors.New("agent manifest signature is invalid")
+	}
+	return nil
 }
 
 func downloadAsset(ctx context.Context, client *http.Client, base, key string, asset protocol.AgentAsset, exe string) (string, error) {

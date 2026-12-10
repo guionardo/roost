@@ -66,8 +66,15 @@ type AgentAsset struct {
 }
 
 type AgentManifest struct {
-	Version string                `json:"version"`
-	Assets  map[string]AgentAsset `json:"assets"`
+	Version   string                `json:"version"`
+	Assets    map[string]AgentAsset `json:"assets"`
+	Signature string                `json:"signature,omitempty"`
+}
+
+// SignedBytes returns the canonical payload covered by Signature.
+func (m AgentManifest) SignedBytes() ([]byte, error) {
+	m.Signature = ""
+	return json.Marshal(m)
 }
 
 // MachineView is a machine as shown to the dashboard: stored identity plus live

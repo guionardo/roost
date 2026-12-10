@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"strconv"
@@ -19,6 +20,7 @@ const cookieName = "roost_session"
 type Auth struct {
 	store       *Store
 	ttl         time.Duration
+	trustProxy  bool
 	mu          sync.Mutex
 	attempts    map[string]*attempt
 	maxFailures int
@@ -31,14 +33,22 @@ type attempt struct {
 }
 
 func NewAuth(store *Store) *Auth {
-	return &Auth{
+	a := &Auth{
 		store:       store,
 		ttl:         12 * time.Hour,
 		attempts:    map[string]*attempt{},
 		maxFailures: 5,
 		window:      time.Minute,
 	}
+	for key, value := range store.LoginAttempts() {
+		a.attempts[key] = &attempt{count: value.Count, reset: time.Unix(value.Reset, 0)}
+	}
+	return a
 }
+
+// SetTrustProxy enables X-Forwarded-* / CF-Connecting-IP handling. Keep it off
+// unless every request comes through a trusted reverse proxy.
+func (a *Auth) SetTrustProxy(trust bool) { a.trustProxy = trust }
 
 func (a *Auth) issue(username string) (string, error) {
 	now := time.Now()
@@ -75,7 +85,7 @@ func usernameFrom(ctx context.Context) string {
 }
 
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
-	key := clientIP(r)
+	key := a.clientIP(r)
 	if allowed, retry := a.allow(key); !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retry.Seconds()))))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
@@ -108,7 +118,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   requestIsHTTPS(r),
+		Secure:   a.requestIsHTTPS(r),
 		MaxAge:   int(a.ttl.Seconds()),
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"username": req.Username})
@@ -129,7 +139,6 @@ func (a *Auth) allow(key string) (bool, time.Duration) {
 
 func (a *Auth) fail(key string) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
 	now := time.Now()
 	entry := a.attempts[key]
 	if entry == nil || now.After(entry.reset) {
@@ -144,23 +153,88 @@ func (a *Auth) fail(key string) {
 			}
 		}
 	}
+	a.mu.Unlock()
+	a.persist()
 }
 
 func (a *Auth) reset(key string) {
 	a.mu.Lock()
 	delete(a.attempts, key)
 	a.mu.Unlock()
+	a.persist()
 }
 
-// clientIP prefers Cloudflare's client header when present, else the peer.
-func clientIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
-		return ip
+// persist writes non-expired attempts so a restart keeps the rate limit.
+func (a *Auth) persist() {
+	now := time.Now()
+	snapshot := map[string]LoginAttempt{}
+	a.mu.Lock()
+	for key, entry := range a.attempts {
+		if now.After(entry.reset) {
+			delete(a.attempts, key)
+			continue
+		}
+		snapshot[key] = LoginAttempt{Count: entry.count, Reset: entry.reset.Unix()}
+	}
+	a.mu.Unlock()
+	if err := a.store.SaveLoginAttempts(snapshot); err != nil {
+		slog.Warn("save login attempts", "err", err)
+	}
+}
+
+func (a *Auth) clientIP(r *http.Request) string {
+	if a.trustProxy {
+		if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" {
+			return ip
+		}
+		if ip := strings.TrimSpace(r.Header.Get("X-Real-IP")); ip != "" {
+			return ip
+		}
+		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
+			first, _, _ := strings.Cut(forwarded, ",")
+			if ip := strings.TrimSpace(first); ip != "" {
+				return ip
+			}
+		}
 	}
 	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Current string `json:"current_password"`
+		New     string `json:"new_password"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	if len(req.New) < 8 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "new password must be at least 8 characters"})
+		return
+	}
+	changed, err := a.store.ChangePassword(usernameFrom(r.Context()), req.Current, req.New)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "password change failed"})
+		return
+	}
+	if !changed {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "current password is incorrect"})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     cookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   a.requestIsHTTPS(r),
+		MaxAge:   -1,
+	})
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
@@ -170,7 +244,7 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   requestIsHTTPS(r),
+		Secure:   a.requestIsHTTPS(r),
 		MaxAge:   -1,
 	})
 	w.WriteHeader(http.StatusNoContent)
@@ -197,9 +271,9 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 	})
 }
 
-// requestIsHTTPS is true under direct TLS or behind Cloudflare Tunnel.
-func requestIsHTTPS(r *http.Request) bool {
-	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
+// requestIsHTTPS is true under direct TLS, or behind a trusted proxy.
+func (a *Auth) requestIsHTTPS(r *http.Request) bool {
+	return r.TLS != nil || (a.trustProxy && r.Header.Get("X-Forwarded-Proto") == "https")
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

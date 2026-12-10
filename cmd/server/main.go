@@ -20,7 +20,9 @@ func main() {
 	addr := flag.String("addr", ":8080", "HTTP listen address")
 	dataPath := flag.String("data", "data/control.json", "control store path")
 	metricsAddr := flag.String("metrics-addr", "127.0.0.1:9091", "Prometheus metrics listen address (empty disables)")
+	metricsToken := flag.String("metrics-token", os.Getenv("ROOST_METRICS_TOKEN"), "bearer token for /metrics (empty disables auth)")
 	agentsDir := flag.String("agents-dir", "agents", "directory with agent binaries and installers")
+	trustProxy := flag.Bool("trust-proxy", os.Getenv("ROOST_TRUST_PROXY") == "1", "trust X-Forwarded-* / CF-Connecting-IP from a reverse proxy")
 	adminUser := flag.String("admin-user", "", "bootstrap admin username")
 	adminPass := flag.String("admin-pass", "", "bootstrap admin password")
 	flag.Parse()
@@ -53,6 +55,11 @@ func main() {
 
 	srv := server.New(store)
 	srv.AgentsDir = *agentsDir
+	srv.MetricsToken = *metricsToken
+	srv.Auth.SetTrustProxy(*trustProxy)
+	if *metricsToken == "" {
+		slog.Warn("metrics endpoint is unauthenticated; set -metrics-token or ROOST_METRICS_TOKEN")
+	}
 	go store.Run(ctx.Done(), 5*time.Minute)
 
 	if *metricsAddr != "" {

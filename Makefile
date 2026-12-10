@@ -1,6 +1,8 @@
 GO ?= go
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DIST ?= dist
+SIGNING_KEY ?=
+SIGN_FLAG := $(if $(SIGNING_KEY),-signing-key "$(SIGNING_KEY)",)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 XTERM_VERSION ?= 6.0.0
 FIT_VERSION ?= 0.11.0
@@ -55,7 +57,7 @@ release:        ## Cross-build release binaries + SHA256SUMS into dist/
 	GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_amd64 ./cmd/agent
 	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_windows_amd64.exe ./cmd/agent
 	cp deploy/install-agent.sh deploy/install-agent.ps1 $(DIST)/
-	$(GO) run ./cmd/agent-manifest -version "$(VERSION)" -dir "$(DIST)" -out "$(DIST)/manifest.json"
+	$(GO) run ./cmd/agent-manifest -version "$(VERSION)" -dir "$(DIST)" -out "$(DIST)/manifest.json" $(SIGN_FLAG)
 	cd $(DIST) && $(SHA256) * > SHA256SUMS
 	@echo "release $(VERSION) ready in $(DIST)/"
 	@ls -lh $(DIST)

@@ -30,6 +30,8 @@ const api = {
   login: (username, password) =>
     request("/api/login", { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => request("/api/logout", { method: "POST" }),
+  changePassword: (current, next) =>
+    request("/api/password", { method: "POST", body: JSON.stringify({ current_password: current, new_password: next }) }),
   machines: () => request("/api/machines"),
   machine: (id) => request("/api/machines/" + encodeURIComponent(id)),
   processes: (id) => request("/api/machines/" + encodeURIComponent(id) + "/processes"),
@@ -165,7 +167,12 @@ function topbar() {
       "Roost",
       serverVersion ? h("span", { class: "brand-version" }, " " + serverVersion) : null,
     ),
-    h("button", { class: "ghost", onClick: signOut }, "Sign out"),
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { class: "ghost", onClick: openPassword }, "Password"),
+      h("button", { class: "ghost", onClick: signOut }, "Sign out"),
+    ),
   );
 }
 
@@ -490,6 +497,79 @@ function showToken(name, token) {
     ),
   );
   document.body.append(modal);
+}
+
+function openPassword() {
+  const current = h("input", {
+    name: "current",
+    type: "password",
+    placeholder: "current password",
+    autocomplete: "current-password",
+    required: true,
+  });
+  const next = h("input", {
+    name: "next",
+    type: "password",
+    placeholder: "new password (min 8 characters)",
+    autocomplete: "new-password",
+    minlength: "8",
+    required: true,
+  });
+  const confirm = h("input", {
+    name: "confirm",
+    type: "password",
+    placeholder: "confirm new password",
+    autocomplete: "new-password",
+    required: true,
+  });
+  const error = h("p", { class: "error", hidden: true });
+  const modal = h(
+    "div",
+    { class: "modal" },
+    h(
+      "div",
+      { class: "modal-panel narrow" },
+      h(
+        "div",
+        { class: "modal-head" },
+        h("strong", {}, "Change password"),
+        h("button", { class: "ghost", onClick: () => modal.remove() }, "Cancel"),
+      ),
+      h(
+        "form",
+        {
+          class: "modal-body form",
+          onSubmit: async (event) => {
+            event.preventDefault();
+            if (next.value !== confirm.value) {
+              error.textContent = "new passwords do not match";
+              error.hidden = false;
+              return;
+            }
+            try {
+              await api.changePassword(current.value, next.value);
+              modal.remove();
+              session = false;
+              stopPolling();
+              history.replaceState(null, "", location.pathname);
+              renderLogin("Password changed. Sign in again.");
+            } catch (err) {
+              error.textContent = err.message;
+              error.hidden = false;
+            }
+          },
+        },
+        h("label", {}, "Current password", current),
+        h("label", {}, "New password", next),
+        h("label", {}, "Confirm new password", confirm),
+        error,
+        h("p", { class: "muted" }, "All sessions are signed out when the password changes."),
+        h("button", { type: "submit", class: "primary" }, "Change password"),
+      ),
+    ),
+  );
+  document.body.append(modal);
+  current.focus();
 }
 
 function openAddMachine() {
