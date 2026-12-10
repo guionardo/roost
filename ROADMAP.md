@@ -38,10 +38,9 @@ Snapshot of the operator's test deployment (2026-12-10):
   installer rollout is complete and self-update is active.
 - All five agents are online on `v0.0.8-test` (NanoPi, guionote-hp,
   guionardo-mac, guiosoft-info, mauricio).
-- `guiosoft-info` and `guionote-hp` are legacy root installs under
-  `/usr/local/bin`; they were updated manually and got a
-  `ReadWritePaths=/usr/local/bin` drop-in for self-update. Migrating them to the
-  non-root installer remains pending.
+- `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
+  `/usr/local/bin` to the non-root installer (`roost-agent`,
+  `/usr/local/lib/roost-agent`); the old root files and drop-in were removed.
 - Server RSS measured at **6.5 MB baseline** and **7.9 MB with 20 machines**
   (VmRSS, 8.0 MB peak) during a 15-agent load test; `control.json` was 5.6 KB.
 - Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
@@ -179,8 +178,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   (Linux, macOS, Windows), including 15 darwin load-test agents
 - [x] Rolled the v0.0.8 Windows agent out once with the installer; automatic
   updates are now enabled
-- [-] Migrate the legacy root Linux agents (`guiosoft-info`, `guionote-hp`) to
-  the current non-root installer (`roost-agent` user, `/opt/roost/agent`)
+- [x] Migrated the legacy root Linux agents (`guiosoft-info`, `guionote-hp`) to
+  the non-root installer (`roost-agent`, `/usr/local/lib/roost-agent`)
 
 ### P2 — product and performance
 

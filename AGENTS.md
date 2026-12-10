@@ -182,13 +182,12 @@ Obscura renders xterm but does not deliver live PTY output.
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
   (`v0.0.8-test`); see `ROADMAP.md`.
-- The P0 backlog is closed: authenticated metrics, signed agent manifests,
-  password rotation, persisted rate limiting. Remaining work is P1–P3.
+- The P0 and P1 backlogs are closed. Remaining work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
-  flush is far inside eMMC endurance. All five agents are now on `v0.0.8-test`.
-- `guiosoft-info` and `guionote-hp` are still legacy root installs under
-  `/usr/local/bin`; they have a self-update `ReadWritePaths` drop-in, but
-  migrating them to the non-root installer is the remaining P1 item.
+  flush is far inside eMMC endurance. All five agents are on `v0.0.8-test`.
+- `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
+  `/usr/local/bin` to the non-root installer (`roost-agent`,
+  `/usr/local/lib/roost-agent`); the fleet is fully non-root.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.
