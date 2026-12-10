@@ -256,6 +256,26 @@ func TestTerminalAllowlist(t *testing.T) {
 	}
 }
 
+func TestServerLiveBroadcast(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	srv := New(store)
+	sub := make(chan struct{}, 1)
+	srv.liveMu.Lock()
+	srv.liveSubs[sub] = struct{}{}
+	srv.liveMu.Unlock()
+
+	srv.Hub.UpdateMetrics("m1", protocol.Metrics{CPU: 1})
+
+	select {
+	case <-sub:
+	default:
+		t.Fatal("live subscriber was not notified")
+	}
+}
+
 func TestQueryInt(t *testing.T) {
 	cases := []struct {
 		in   string

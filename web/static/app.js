@@ -78,6 +78,10 @@ let session = false;
 let serverVersion = "";
 let pollTimer = null;
 let pollGeneration = 0;
+let liveSocket = null;
+let liveRefresh = null;
+let liveTimer = null;
+let liveReconnect = null;
 
 function stopPolling() {
   pollGeneration++;
@@ -85,9 +89,67 @@ function stopPolling() {
     clearInterval(pollTimer);
     pollTimer = null;
   }
+  liveRefresh = null;
+  if (liveTimer !== null) {
+    clearTimeout(liveTimer);
+    liveTimer = null;
+  }
 }
 
-function startPolling(refresh, interval = 5000) {
+function connectLive() {
+  if (!session || liveSocket) return;
+  if (liveReconnect !== null) {
+    clearTimeout(liveReconnect);
+    liveReconnect = null;
+  }
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${scheme}://${location.host}/api/ws`);
+  liveSocket = ws;
+  ws.onmessage = (event) => {
+    try {
+      if (JSON.parse(event.data).type === "refresh") requestLiveRefresh();
+    } catch {}
+  };
+  ws.onerror = () => {
+    try {
+      ws.close();
+    } catch {}
+  };
+  ws.onclose = () => {
+    if (liveSocket === ws) liveSocket = null;
+    if (!session) return;
+    if (liveReconnect !== null) clearTimeout(liveReconnect);
+    liveReconnect = setTimeout(() => {
+      liveReconnect = null;
+      connectLive();
+    }, 3000);
+  };
+}
+
+function disconnectLive() {
+  if (liveReconnect !== null) {
+    clearTimeout(liveReconnect);
+    liveReconnect = null;
+  }
+  if (liveSocket) {
+    liveSocket.onclose = null;
+    try {
+      liveSocket.close();
+    } catch {}
+    liveSocket = null;
+  }
+}
+
+function requestLiveRefresh() {
+  if (!liveRefresh || document.hidden) return;
+  if (liveTimer !== null) clearTimeout(liveTimer);
+  liveTimer = setTimeout(() => {
+    liveTimer = null;
+    if (liveRefresh) liveRefresh();
+  }, 250);
+}
+
+function startPolling(refresh, interval = 15000) {
   stopPolling();
   const mine = pollGeneration;
   const tick = async () => {
@@ -104,8 +166,10 @@ function startPolling(refresh, interval = 5000) {
       showError(error.message || String(error));
     }
   };
+  liveRefresh = tick;
   tick();
   pollTimer = setInterval(tick, interval);
+  connectLive();
 }
 
 function showError(message) {
@@ -197,6 +261,7 @@ async function signOut() {
   } catch {}
   session = false;
   stopPolling();
+  disconnectLive();
   history.replaceState(null, "", location.pathname);
   renderLogin();
 }
@@ -227,6 +292,7 @@ async function signIn(event) {
 function renderLogin(message = "") {
   session = false;
   stopPolling();
+  disconnectLive();
   closeTerminal();
   const form = h(
     "form",
@@ -1048,6 +1114,9 @@ async function route() {
 }
 
 window.addEventListener("hashchange", route);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) requestLiveRefresh();
+});
 
 async function boot() {
   try {

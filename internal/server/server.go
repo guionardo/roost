@@ -39,6 +39,8 @@ type Server struct {
 	AgentsDir    string
 	MetricsToken string
 	startedAt    time.Time
+	liveMu       sync.Mutex
+	liveSubs     map[chan struct{}]struct{}
 	mux          *http.ServeMux
 	upgrader     websocket.Upgrader
 }
@@ -50,6 +52,7 @@ func New(store *Store) *Server {
 		Auth:      NewAuth(store),
 		AgentsDir: "agents",
 		startedAt: time.Now(),
+		liveSubs:  map[chan struct{}]struct{}{},
 		mux:       http.NewServeMux(),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
@@ -57,6 +60,7 @@ func New(store *Store) *Server {
 			CheckOrigin:     func(*http.Request) bool { return true },
 		},
 	}
+	s.Hub.SetOnChange(s.broadcastLive)
 	s.routes()
 	return s
 }
@@ -81,6 +85,7 @@ func (s *Server) routes() {
 	})
 	s.mux.Handle("GET /api/me", s.Auth.Require(http.HandlerFunc(s.Auth.Me)))
 	s.mux.Handle("GET /api/server", s.Auth.Require(http.HandlerFunc(s.handleServerStats)))
+	s.mux.Handle("GET /api/ws", s.Auth.Require(http.HandlerFunc(s.handleLiveWS)))
 	s.mux.Handle("POST /api/password", s.Auth.Require(http.HandlerFunc(s.Auth.ChangePassword)))
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
@@ -445,6 +450,74 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) handleServerStats(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, s.selfStats())
+}
+
+func (s *Server) broadcastLive() {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	for sub := range s.liveSubs {
+		select {
+		case sub <- struct{}{}:
+		default:
+		}
+	}
+}
+
+// handleLiveWS pushes a small refresh signal whenever live machine state
+// changes. The dashboard still reads data through the authenticated JSON API.
+func (s *Server) handleLiveWS(w http.ResponseWriter, r *http.Request) {
+	conn, err := s.upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer conn.Close()
+	conn.SetReadLimit(1 << 10)
+
+	sub := make(chan struct{}, 1)
+	s.liveMu.Lock()
+	s.liveSubs[sub] = struct{}{}
+	s.liveMu.Unlock()
+	defer func() {
+		s.liveMu.Lock()
+		delete(s.liveSubs, sub)
+		close(sub)
+		s.liveMu.Unlock()
+	}()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}()
+
+	write := func() bool {
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		return conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"refresh"}`)) == nil
+	}
+	if !write() {
+		return
+	}
+
+	ping := time.NewTicker(30 * time.Second)
+	defer ping.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-ping.C:
+			if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second)); err != nil {
+				return
+			}
+		case <-sub:
+			if !write() {
+				return
+			}
+		}
+	}
 }
 
 func (s *Server) handleAgentWS(w http.ResponseWriter, r *http.Request) {

@@ -74,6 +74,7 @@ type Hub struct {
 	terminals   map[string]*terminal
 	machineTerm map[string]string
 	ringCap     int
+	onChange    func()
 }
 
 func NewHub(ringCap int) *Hub {
@@ -87,6 +88,22 @@ func NewHub(ringCap int) *Hub {
 		terminals:   map[string]*terminal{},
 		machineTerm: map[string]string{},
 		ringCap:     ringCap,
+	}
+}
+
+// SetOnChange installs a callback invoked after live state changes.
+func (h *Hub) SetOnChange(fn func()) {
+	h.mu.Lock()
+	h.onChange = fn
+	h.mu.Unlock()
+}
+
+func (h *Hub) notify() {
+	h.mu.RLock()
+	fn := h.onChange
+	h.mu.RUnlock()
+	if fn != nil {
+		fn()
 	}
 }
 
@@ -110,6 +127,7 @@ func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 	st.Online = true
 	st.LastSeen = time.Now()
 	h.mu.Unlock()
+	h.notify()
 	return ac
 }
 
@@ -129,19 +147,23 @@ func (h *Hub) Unregister(machineID string, ac *agentConn) {
 	}
 	h.mu.Unlock()
 	ac.Close()
+	h.notify()
 }
 
 func (h *Hub) Touch(machineID string) {
 	h.mu.Lock()
-	if st := h.state[machineID]; st != nil {
+	st := h.state[machineID]
+	if st != nil {
 		st.LastSeen = time.Now()
 	}
 	h.mu.Unlock()
+	if st != nil {
+		h.notify()
+	}
 }
 
 func (h *Hub) UpdateMetrics(machineID string, m protocol.Metrics) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	st := h.state[machineID]
 	if st == nil {
 		st = &machineState{Ring: make([]protocol.Metrics, 0, h.ringCap)}
@@ -154,6 +176,8 @@ func (h *Hub) UpdateMetrics(machineID string, m protocol.Metrics) {
 	if len(st.Ring) > h.ringCap {
 		st.Ring = st.Ring[len(st.Ring)-h.ringCap:]
 	}
+	h.mu.Unlock()
+	h.notify()
 }
 
 func (h *Hub) Get(machineID string) (State, bool) {
