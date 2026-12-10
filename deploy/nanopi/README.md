@@ -47,7 +47,24 @@ ssh root@<board> '
 ```
 
 The admin password stays root-only; read it with `sudo cat
-/root/roost-admin-password`.
+/root/roost-admin-password`. Rotate it from the dashboard's **Password** dialog;
+after a rotation, update (or delete) `/root/roost-admin-password`.
+
+### Metrics token
+
+The server reads `ROOST_METRICS_TOKEN` from `/etc/roost/server.env` (root:roost,
+`0640`), never argv. Create it once and use the same value for the
+`roost-metrics` Secret in `monitoring`:
+
+```bash
+ssh root@<board> '
+  umask 027
+  printf "ROOST_METRICS_TOKEN=%s\n" "$(openssl rand -hex 32)" > /etc/roost/server.env
+  chown root:roost /etc/roost/server.env
+  chmod 0640 /etc/roost/server.env
+  systemctl restart roost
+'
+```
 
 ### Services
 
@@ -86,10 +103,11 @@ readable by `roost`); the server serves `/download/agent/<os>/<arch>`,
 scp dist/roost-agent_* dist/install-agent.* dist/manifest.json root@<board>:/opt/roost/agents/
 ```
 
-Copying a new agent binary plus an updated `manifest.json` triggers connected
-agents to self-update (Unix); no server restart is needed. The agent can write
-only its own directory (`/opt/roost/agent`), not the distribution directory or
-the server binary.
+Copying a new agent binary plus an updated **signed** `manifest.json` triggers
+connected agents to self-update (Unix); no server restart is needed. Agents verify
+the Ed25519 signature before the SHA-256. The agent can write only its own
+directory (`/opt/roost/agent`), not the distribution directory or the server
+binary.
 
 ## Terminal privileges
 
@@ -101,7 +119,8 @@ unit.
 ## Exposure
 
 - Dashboard: `:8080` (auth required).
-- Metrics: `:9091` (unauthenticated; firewall it to the Prometheus scraper).
+- Metrics: `:9091` (bearer token from `/etc/roost/server.env`; keep it LAN-only
+  and let only the Prometheus scraper reach it).
 - The current board is `192.168.88.55`; the k3s `ScrapeConfig` targets
   `192.168.88.55:9091`.
 

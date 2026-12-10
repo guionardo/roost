@@ -18,6 +18,11 @@ Copy `config.yml.example` to `/etc/cloudflared/config.yml` and replace the tunne
 ID, credentials file and hostname. If cloudflared does not run on the Roost host,
 point `service` at the LAN address (`http://192.168.88.55:8080`).
 
+Run the server with `-trust-proxy` (or `ROOST_TRUST_PROXY=1`) when every request
+arrives through the tunnel. This lets Roost use `X-Forwarded-Proto` for the
+`Secure` cookie flag and `CF-Connecting-IP` for the login rate limit. Do not set
+it for direct LAN access, where clients could spoof those headers.
+
 ```bash
 sudo cloudflared service install
 ```
@@ -38,7 +43,8 @@ on the LAN for the Prometheus scraper.
 - Put Cloudflare Access in front of the dashboard.
 - Agents still need `/agent/ws`; add an Access bypass (or a service token) for
   that path. The agent bearer token is still enforced by Roost.
-- Session cookies get `Secure` automatically from `X-Forwarded-Proto: https`.
+- Session cookies get `Secure` and forwarded client IPs are used only with
+  `-trust-proxy` (see above).
 
 ## Verify
 

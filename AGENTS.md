@@ -118,19 +118,23 @@ Obscura renders xterm but does not deliver live PTY output.
   `data/control.json`, mode 0600 (ADR-0003).
 - Metrics are **ephemeral**: latest sample + a short in-memory ring per machine.
   Durable history is Grafana's job; a Prometheus scraper (kube-prometheus-stack
-  in the live deployment) pulls the server's `/metrics` endpoint (ADR-0004).
+  in the live deployment) pulls `/metrics` with a bearer token from
+  `ROOST_METRICS_TOKEN` (ADR-0004).
 - Sessions are HS256 JWTs in `HttpOnly` cookies; agent tokens are 32-byte random
-  secrets stored only as SHA-256 hashes (ADR-0005).
+  secrets stored only as SHA-256 hashes (ADR-0005). The dashboard can rotate the
+  password, which rotates the JWT secret and signs out every session.
 - `/healthz` is unauthenticated (status + version); login failures are limited
-  to 5 per minute per client IP (`CF-Connecting-IP` when behind Cloudflare).
+  to 5 per minute per client IP and persisted across restarts. Forwarded client
+  headers are honored only with `-trust-proxy`.
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013); it shows the server version and each machine's agent version.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
   Windows ConPTY is deferred to v1.1 (ADR-0007).
 - The server hosts agent binaries, installers and `manifest.json` under
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
-- Agents self-update from `/download/agent/manifest.json` (SHA-256 verified,
-  Unix only; ADR-0014).
+- Agents self-update from `/download/agent/manifest.json`; the manifest is
+  Ed25519-signed and the binary SHA-256 is verified (Unix only; ADR-0014,
+  ADR-0016).
 - Server runs as `roost`, agent as `roost-agent`; terminal sessions inherit the
   non-root agent user and read the token from a `0600` config via the
   environment, not argv (ADR-0015).
@@ -169,11 +173,13 @@ Obscura renders xterm but does not deliver live PTY output.
 | [0013](./docs/adr/0013-plain-html-dashboard.md) | Embedded plain HTML/JS dashboard | Accepted |
 | [0014](./docs/adr/0014-agent-self-update.md) | Server-driven agent self-update | Accepted |
 | [0015](./docs/adr/0015-non-root-service-users.md) | Non-root service users and terminal boundary | Accepted |
+| [0016](./docs/adr/0016-signed-agent-manifests.md) | Ed25519-signed agent manifests | Accepted |
 
 ## Current status
 
-- M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi;
-  see `ROADMAP.md`.
-- Remaining work is in the deferred backlog, ordered by criticality (P0–P3).
+- M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
+  (`v0.0.7-test`); see `ROADMAP.md`.
+- The P0 backlog is closed: authenticated metrics, signed agent manifests,
+  password rotation, persisted rate limiting. Remaining work is P1–P3.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

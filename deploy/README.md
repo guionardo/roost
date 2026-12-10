@@ -21,8 +21,21 @@
 
 ## Releases
 
+Agent manifests are signed with Ed25519 (ADR-0016). Generate the operator key
+pair once, outside the repository:
+
 ```bash
-make release VERSION=v0.1.0
+mkdir -p ~/.roost
+go run ./cmd/agent-manifest -gen-key ~/.roost/agent-signing.key
+# prints the public key; it is compiled into internal/agent/update.go
+```
+
+Keep `~/.roost/agent-signing.key` private (`0600`, not in git). Losing it means
+generating a new pair and reinstalling agents once; a compromised server cannot
+forge updates without it.
+
+```bash
+make release VERSION=v0.1.0 SIGNING_KEY=~/.roost/agent-signing.key
 ```
 
 Builds, into `dist/`:
@@ -32,11 +45,13 @@ Builds, into `dist/`:
 - `roost-agent_darwin_arm64`, `roost-agent_darwin_amd64`
 - `roost-agent_windows_amd64.exe`
 - `install-agent.sh`, `install-agent.ps1`
-- `manifest.json` (version + SHA-256 per agent)
+- `manifest.json` (version + SHA-256 per agent, Ed25519 signature)
 - `SHA256SUMS`
 
 Pushing a `v*` tag runs `.github/workflows/release.yml` and publishes `dist/*`
-to the GitHub release.
+to the GitHub release. The workflow requires the `AGENT_SIGNING_KEY` repository
+secret (the base64 contents of the private key file) and refuses to publish an
+unsigned manifest.
 
 ## Server-hosted installers
 
@@ -51,10 +66,12 @@ The server serves these from `-agents-dir` (default `agents`):
 the agent binaries, scripts and manifest in the server's agents directory.
 Downloads are unauthenticated (public artifacts).
 
-Agents check `manifest.json` at startup and every 6 hours; a version change
-triggers a SHA-256-verified replace and restart (Unix only; `-no-update`
-disables it). To publish an update, copy the new agent binaries and manifest into
-the agents directory; the server picks them up without a restart.
+Agents check `manifest.json` at startup and every 6 hours. The manifest signature
+is verified before the version is considered, then the binary SHA-256; a version
+change triggers a replace and restart (Unix only; `-no-update` disables it). To
+publish an update, copy the new agent binaries and **signed** manifest into the
+agents directory; the server picks them up without a restart. Republishing an
+older signed manifest rolls agents back (no channel or replay protection yet).
 
 ## One-command agent install
 

@@ -14,10 +14,29 @@ not edited here.
    roost -metrics-addr :9091 ...
    ```
 
-   The endpoint is unauthenticated; restrict it with a host firewall or network
-   policy to the scraper.
-2. The scrape target in `roost-scrapeconfig.yaml` is `192.168.88.55:9091`
-   (the NanoPi); change it if Roost runs elsewhere.
+2. Set a metrics bearer token on the server. Keep it out of argv:
+
+   ```bash
+   install -d -m 0750 -o root -g roost /etc/roost
+   printf 'ROOST_METRICS_TOKEN=%s\n' "$(openssl rand -hex 32)" > /etc/roost/server.env
+   chown root:roost /etc/roost/server.env && chmod 0640 /etc/roost/server.env
+   systemctl restart roost
+   ```
+
+   The NanoPi unit reads `EnvironmentFile=-/etc/roost/server.env`. Without a
+   token the endpoint stays open for local development; the server logs a
+   warning at startup.
+
+3. Create the matching Secret used by the ScrapeConfig:
+
+   ```bash
+   kubectl -n monitoring create secret generic roost-metrics \
+     --from-literal=token="$ROOST_METRICS_TOKEN"
+   ```
+
+4. The scrape target in `roost-scrapeconfig.yaml` is `192.168.88.55:9091`
+   (the NanoPi); change it if Roost runs elsewhere. Keep `:9091` LAN-only;
+   authentication is defense in depth, not a reason to expose it.
 
 ## Apply
 

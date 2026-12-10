@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Updated: 2026-12-10; manifest signing added by ADR-0016
 
 ## Context
 
@@ -12,7 +13,8 @@ release does not scale. The server already distributes agent binaries
 ## Decision
 
 - The server serves `/download/agent/manifest.json` from `-agents-dir`. The
-  manifest carries the release version and a SHA-256 for each `os/arch`.
+  manifest carries the release version, a SHA-256 for each `os/arch`, and an
+  Ed25519 signature (ADR-0016).
 - `make release` generates `manifest.json` alongside the agent binaries.
 - The agent checks the manifest at startup and every 6 hours. `-no-update`
   disables checks.
@@ -28,11 +30,10 @@ release does not scale. The server already distributes agent binaries
   reconnect.
 - The binary directory must be writable by the agent user (systemd runs as root;
   the macOS installer uses `~/.local/bin`).
-- Manifest and binary are unauthenticated. On plain-HTTP LAN the update trusts
-  the server exactly as commands do; use HTTPS/Cloudflare for untrusted networks.
-  A compromised server can push code.
-- Any version difference triggers an update, including a downgrade. There is no
-  signing, channel selection or rollback in v1.
+- The manifest is signed; a compromised server cannot forge an update without
+  the operator's private key (ADR-0016). The binary SHA-256 is still verified.
+- Any version difference triggers an update, including a downgrade. Rollback is
+  a republish of an older signed manifest; update channels are deferred.
 - Windows agents require manual updates.
 
 ## Alternatives considered
@@ -41,5 +42,5 @@ release does not scale. The server already distributes agent binaries
   committed, so the package cannot build as a dependency (ADR-0012).
 - **GitHub Releases directly** — requires outbound internet on every agent and
   a published repository; the server is already the distribution point.
-- **Signed manifest** — stronger against a compromised server, but adds key
-  management; deferred.
+- **Signed manifest** — adopted in ADR-0016 after the initial checksum-only
+  implementation.

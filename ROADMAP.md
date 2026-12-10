@@ -25,20 +25,21 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 ## Live deployment
 
-Snapshot of the operator's test deployment (2026-12-09):
+Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `:8080`, metrics `:9091`, systemd units
-  for server and agent.
-- kube-prometheus-stack scrapes `192.168.88.55:9091`; `up{job="roost"} == 1`.
+- NanoPi NEO Air `192.168.88.55`: server and agent `v0.0.7-test`; server `:8080`,
+  metrics `:9091`, systemd units for server and agent.
+- kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
+  `roost-metrics` Secret; `up{job="roost"} == 1`.
+- Agent manifests are Ed25519-signed; the v0.0.6 agent verified and applied the
+  v0.0.7 update (ADR-0016).
 - Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
 - Services run as `roost` (server) and `roost-agent` (agent); terminal sessions
   are non-root (ADR-0015).
-- Test build: server `v0.0.1-test`, agent `v0.0.4-test` (self-updated as
-  `roost-agent` from the server manifest).
 
 ## M0 — Decisions and docs (done)
 
-- [x] ADRs 0001–0014 under `docs/adr/`
+- [x] ADRs 0001–0016 under `docs/adr/`
 - [x] `AGENTS.md` contributor/agent guide
 - [x] `SPECS.md` aligned (macOS agents, JSON control store)
 - [x] Repo/name decision: Roost
@@ -146,10 +147,14 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 
 ### P0 — security and correctness
 
-- [-] Firewall/authenticate the `:9091` metrics endpoint (currently unauthenticated on the LAN)
-- [-] Signed agent manifest / update channels and rollback (updates are checksum-verified, not signed)
-- [-] Admin password change/rotation flow (bootstrap-only; password stored root-only on the host)
-- [-] Persist login rate-limit state across restarts and resolve the real client IP behind non-Cloudflare proxies
+- [x] Authenticate `:9091` with a bearer token (`-metrics-token` /
+  `ROOST_METRICS_TOKEN`); the ScrapeConfig reads a `roost-metrics` Secret
+- [x] Signed agent manifest (Ed25519) with an operator-held private key; rollback
+  by republishing a previous signed manifest (ADR-0016)
+- [x] Admin password change/rotation flow (`POST /api/password`, rotates the JWT
+  secret and signs out all sessions)
+- [x] Persist login rate-limit state across restarts; honor forwarded client IPs
+  only with `-trust-proxy`
 
 ### P1 — reliability and operations
 
@@ -161,6 +166,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 
 ### P2 — product and performance
 
+- [-] Agent update channels (stable/beta) and replay/rollback protection
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
 - [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
 - [-] Friendly "terminal busy" message when a second session is attempted
