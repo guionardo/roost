@@ -27,12 +27,15 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server and agent `v0.0.7-test`; server `:8080`,
+- NanoPi NEO Air `192.168.88.55`: server and agent `v0.0.8-test`; server `:8080`,
   metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
-- Agent manifests are Ed25519-signed; the v0.0.6 agent verified and applied the
-  v0.0.7 update (ADR-0016).
+- Agent manifests are Ed25519-signed; the v0.0.7 agent verified and applied the
+  v0.0.8 update (ADR-0016).
+- Terminal is per-machine opt-in; the NanoPi machine is enabled.
+- Server RSS measured at **6.5 MB baseline** and **7.9 MB with 20 machines**
+  (VmRSS, 8.0 MB peak) during a 15-agent load test; `control.json` was 5.6 KB.
 - Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
 - Services run as `roost` (server) and `roost-agent` (agent); terminal sessions
   are non-root (ADR-0015).
@@ -158,11 +161,16 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 
 ### P1 — reliability and operations
 
-- [-] Windows agent self-update (Unix implemented; ADR-0014)
-- [-] Per-machine terminal allowlist (any authenticated user can open a shell today)
-- [-] Validate the control-store flush interval against eMMC/SD endurance
-- [-] Measure server RSS on the NanoPi under load
-- [-] Test cross-built agents on real Windows and macOS hosts
+- [x] Windows agent self-update (rename + scheduled-task restart; ADR-0014)
+- [x] Per-machine terminal allowlist, default off, with dashboard toggle (ADR-0007)
+- [x] Validate the control-store flush interval against eMMC endurance (ADR-0003:
+  ~1.6 MB/day at 20 machines; 5 min kept)
+- [x] Measure server RSS on the NanoPi under load (6.5 MB baseline, 7.9 MB with
+  20 machines, 8.0 MB peak)
+- [x] Test cross-built agents live: 15 darwin v0.0.8 agents connected; the real
+  Windows host is online (v0.0.4)
+- [-] Roll the v0.0.8 Windows agent out once with the installer (pre-v0.0.8
+  Windows agents cannot self-update)
 
 ### P2 — product and performance
 

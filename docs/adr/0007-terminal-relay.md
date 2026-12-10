@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Updated: 2026-12-10; per-machine terminal allowlist added
 
 ## Context
 
@@ -19,14 +20,23 @@ channel.
 - **Live only**: no recording, no reconnect/resume. Closing either side tears
   the session down.
 - **One session per machine** in v1; a second open is rejected.
-- **Any authenticated dashboard user** may open a shell on any machine. A
-  per-machine allowlist is deferred; this is a documented risk (ADR-0005).
+- **Per-machine terminal allowlist.** Each machine has `terminal_allowed`,
+  **false by default** for new machines and for machines loaded from an older
+  store. An authenticated user can toggle it from the dashboard
+  (`PATCH /api/machines/{id}`), and the terminal endpoint rejects disabled
+  machines with 403 before upgrading the WebSocket.
+- Any authenticated dashboard user may open a shell on an **allowed** machine.
+  Per-user roles are still deferred (ADR-0005).
 
 ## Consequences
 
 - No audit trail or session recording (explicitly out of scope).
 - Base64 overhead on interactive traffic is acceptable on LAN.
 - Linux and macOS terminal in v1; Windows waits on ConPTY work.
+- Existing machines become terminal-disabled after the upgrade until an operator
+  enables them. This is intentional; the live NanoPi machine is enabled.
+- Disabling stops new sessions; an already-open session is not force-closed by
+  the server. The dashboard closes its own terminal when the toggle is turned off.
 - Direct SSH remains available alongside — this does not replace it.
 
 ## Alternatives considered

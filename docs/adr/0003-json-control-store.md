@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Updated: 2026-12-10; flush budget measured
 
 ## Context
 
@@ -33,6 +34,16 @@ Persist control data in a single atomic JSON file `data/control.json` (mode
 - No SQL queries; access patterns are "load all" and "find by id/token", which
   is all the control plane needs.
 - Backup = copy one file.
+
+## Flush budget (measured 2026-12-10)
+
+- `control.json` is ~2.5 KB with 5 machines and ~5.6 KB with 20 machines.
+- A 5-minute flush is 288 writes/day, ~1.6 MB/day at 20 machines.
+- Even assuming 10x flash write amplification (~16 MB/day, ~5.8 GB/year), this is
+  far below the ~24 TB endurance of an 8 GB eMMC at 3,000 P/E cycles. The board's
+  service life, not the flash, is the limit.
+- Login-attempt persistence and control changes add rare writes, not hot-path
+  traffic. The 5-minute interval stays.
 
 ## Alternatives considered
 

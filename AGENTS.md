@@ -92,8 +92,9 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Hard constraints (do not regress)
 
 - **No cgo.** The server builds for `linux/arm` GOARM=7.
-- **Server RSS budget < 50 MB** with ~20 machines connected. Measure before
-  claiming it is met.
+- **Server RSS budget < 50 MB** with ~20 machines connected. Measured at
+  **~7.9 MB** (VmRSS) with 20 machines on the NanoPi; re-measure after changes
+  that touch the hub or metrics ring.
 - **No disk writes on hot paths.** Control data is a single JSON file; metrics
   and `last_seen` stay in memory (ADR-0003, ADR-0004).
 - **Non-root services.** Linux server `roost`, agent `roost-agent`; terminal
@@ -129,12 +130,14 @@ Obscura renders xterm but does not deliver live PTY output.
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013); it shows the server version and each machine's agent version.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
-  Windows ConPTY is deferred to v1.1 (ADR-0007).
+  each machine must have `terminal_allowed` enabled (default off). Windows
+  ConPTY is deferred to v1.1 (ADR-0007).
 - The server hosts agent binaries, installers and `manifest.json` under
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json`; the manifest is
-  Ed25519-signed and the binary SHA-256 is verified (Unix only; ADR-0014,
-  ADR-0016).
+  Ed25519-signed and the binary SHA-256 is verified (ADR-0014, ADR-0016).
+  Windows uses rename + a scheduled-task restart; pre-v0.0.8 Windows agents need
+  one installer rollout before self-update works.
 - Server runs as `roost`, agent as `roost-agent`; terminal sessions inherit the
   non-root agent user and read the token from a `0600` config via the
   environment, not argv (ADR-0015).
@@ -178,8 +181,12 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (`v0.0.7-test`); see `ROADMAP.md`.
+  (`v0.0.8-test`); see `ROADMAP.md`.
 - The P0 backlog is closed: authenticated metrics, signed agent manifests,
   password rotation, persisted rate limiting. Remaining work is P1–P3.
+- P1: Windows self-update and the per-machine terminal allowlist shipped in
+  `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
+  flush is far inside eMMC endurance. macOS agents were live-tested; the existing
+  Windows agent needs one installer run to start self-updating.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

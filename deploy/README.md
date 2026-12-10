@@ -17,7 +17,8 @@
   remove that option deliberately if you need root commands.
 - macOS: the agent runs as the installing user (launchd).
 - Windows: the scheduled task runs as the installing user with a limited token,
-  not `SYSTEM`. A dedicated non-admin account is recommended.
+  not `SYSTEM`. A dedicated non-admin account is recommended. The task has no
+  execution time limit and restarts up to three times after a self-update.
 
 ## Releases
 
@@ -68,10 +69,19 @@ Downloads are unauthenticated (public artifacts).
 
 Agents check `manifest.json` at startup and every 6 hours. The manifest signature
 is verified before the version is considered, then the binary SHA-256; a version
-change triggers a replace and restart (Unix only; `-no-update` disables it). To
-publish an update, copy the new agent binaries and **signed** manifest into the
-agents directory; the server picks them up without a restart. Republishing an
-older signed manifest rolls agents back (no channel or replay protection yet).
+change triggers a replace and restart (`-no-update` disables it). To publish an
+update, copy the new agent binaries and **signed** manifest into the agents
+directory; the server picks them up without a restart. Republishing an older
+signed manifest rolls agents back (no channel or replay protection yet).
+
+On Windows the agent renames the running `.exe`, swaps in the new binary, and
+exits with status 1; the scheduled task restarts it (3 attempts, one minute
+apart). The installer also disables the task's default 3-day execution limit.
+Windows agents older than the first self-updating build cannot bootstrap this
+path: run `install-agent.ps1` once. After that, updates are automatic.
+
+Terminal access is disabled per machine by default. Enable it from the machine
+detail page; the server rejects disabled machines before opening a PTY.
 
 ## One-command agent install
 

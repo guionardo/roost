@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; manifest signing added by ADR-0016
+- Updated: 2026-12-10; manifest signing added by ADR-0016; Windows updater added
 
 ## Context
 
@@ -19,22 +19,29 @@ release does not scale. The server already distributes agent binaries
 - The agent checks the manifest at startup and every 6 hours. `-no-update`
   disables checks.
 - On a version mismatch, the agent downloads its platform asset, verifies the
-  SHA-256, writes a temp file next to the executable, renames it over the binary,
-  and `syscall.Exec`s the new binary with the same arguments and environment.
-- Unix (Linux/macOS) only in v1. Windows self-update is deferred; Windows agents
-  are updated with the installer.
+  signature and SHA-256, and writes a temp file next to the executable.
+- **Unix:** rename the temp file over the binary and `syscall.Exec` the new
+  binary with the same arguments and environment.
+- **Windows:** rename the running `roost-agent.exe` to `.old`, move the new
+  binary into place, and exit with status 1. The installer configures the
+  scheduled task with a restart policy (3 attempts, 1 minute apart); the task
+  starts the new binary. A `.old` file is removed on the next start.
 
 ## Consequences
 
 - An update restarts the agent; active WebSocket and terminal sessions drop and
   reconnect.
-- The binary directory must be writable by the agent user (systemd runs as root;
-  the macOS installer uses `~/.local/bin`).
+- The binary directory must be writable by the agent user: systemd uses a
+  root-owned wrapper, macOS uses `~/.local/bin`, and the Windows installer
+  grants the installing user modify rights on `C:\ProgramData\Roost\agent`.
+- The Windows task sets `ExecutionTimeLimit` to zero; without it Task Scheduler
+  would stop the long-running agent after its default three-day limit.
+- Windows agents older than the first self-updating build cannot bootstrap this
+  path; run the updated installer once. After that, updates are automatic.
 - The manifest is signed; a compromised server cannot forge an update without
   the operator's private key (ADR-0016). The binary SHA-256 is still verified.
 - Any version difference triggers an update, including a downgrade. Rollback is
   a republish of an older signed manifest; update channels are deferred.
-- Windows agents require manual updates.
 
 ## Alternatives considered
 

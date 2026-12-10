@@ -111,6 +111,11 @@ binary.
 
 ## Terminal privileges
 
+Terminal access is **disabled per machine by default**. Enable a machine from its
+detail page (or `PATCH /api/machines/{id}` with `{"terminal_allowed":true}`); the
+server returns 403 for disabled machines before opening a PTY. The live NanoPi
+machine is enabled.
+
 Terminal sessions run as `roost-agent`, and `NoNewPrivileges=true` prevents
 setuid escalation (including `sudo`). To allow privileged commands, deliberately
 configure a sudoers rule for `roost-agent` and remove `NoNewPrivileges` from the
