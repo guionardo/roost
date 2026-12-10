@@ -495,7 +495,7 @@ function showToken(name, token) {
         isLocal
           ? h("p", { class: "muted" }, "You opened the dashboard on localhost; use the server's LAN address in these commands for other machines.")
           : null,
-        commandBlock("Linux (root)", shell),
+        commandBlock("Linux (sudo)", shell),
         commandBlock("macOS", mac),
         commandBlock("Windows PowerShell (admin)", win),
       ),
