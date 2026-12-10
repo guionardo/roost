@@ -179,3 +179,46 @@ func TestInstallerDownload(t *testing.T) {
 		t.Fatalf("missing installer status = %d", rec.Code)
 	}
 }
+
+func TestTerminalAllowlist(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	srv := New(store)
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.SetPathValue("id", m.ID)
+	rec := httptest.NewRecorder()
+	srv.handleTerminal(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("disabled terminal status = %d", rec.Code)
+	}
+
+	req = httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"terminal_allowed":true}`))
+	req.SetPathValue("id", m.ID)
+	rec = httptest.NewRecorder()
+	srv.handleMachinePatch(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("patch status = %d", rec.Code)
+	}
+	var view protocol.MachineView
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+		t.Fatalf("decode patch: %v", err)
+	}
+	if !view.TerminalAllowed {
+		t.Fatal("terminal allowlist not enabled")
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/", nil)
+	req.SetPathValue("id", m.ID)
+	rec = httptest.NewRecorder()
+	srv.handleTerminal(rec, req)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("enabled offline terminal status = %d", rec.Code)
+	}
+}

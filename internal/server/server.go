@@ -83,6 +83,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("DELETE /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineDelete)))
 	s.mux.Handle("GET /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineGet)))
+	s.mux.Handle("PATCH /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachinePatch)))
 	s.mux.Handle("GET /api/machines/{id}/processes", s.Auth.Require(http.HandlerFunc(s.handleProcesses)))
 	s.mux.Handle("POST /api/machines/{id}/token", s.Auth.Require(http.HandlerFunc(s.handleRegenerateToken)))
 	s.mux.Handle("GET /api/machines/{id}/terminal", s.Auth.Require(http.HandlerFunc(s.handleTerminal)))
@@ -123,13 +124,14 @@ func (s *Server) handleMachines(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) machineView(m Machine) protocol.MachineView {
 	v := protocol.MachineView{
-		ID:       m.ID,
-		Name:     m.Name,
-		Hostname: m.Hostname,
-		OS:       m.OS,
-		Arch:     m.Arch,
-		Version:  m.Version,
-		LastSeen: m.LastSeen,
+		ID:              m.ID,
+		Name:            m.Name,
+		Hostname:        m.Hostname,
+		OS:              m.OS,
+		Arch:            m.Arch,
+		Version:         m.Version,
+		TerminalAllowed: m.TerminalAllowed,
+		LastSeen:        m.LastSeen,
 	}
 	if st, ok := s.Hub.Get(m.ID); ok {
 		v.Online = st.Online
@@ -161,6 +163,32 @@ func (s *Server) handleMachineGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+}
+
+func (s *Server) handleMachinePatch(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var req struct {
+		TerminalAllowed *bool `json:"terminal_allowed"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	if req.TerminalAllowed == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "terminal_allowed required"})
+		return
+	}
+	ok, err := s.Store.SetTerminalAllowed(id, *req.TerminalAllowed)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update failed"})
+		return
+	}
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	m, _ := s.Store.Machine(id)
+	writeJSON(w, http.StatusOK, s.machineView(m))
 }
 
 func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
@@ -200,6 +228,15 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 // handleTerminal bridges one browser WebSocket to one agent PTY session.
 func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	m, ok := s.Store.Machine(id)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	if !m.TerminalAllowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "terminal is disabled for this machine"})
+		return
+	}
 	if !s.Hub.IsOnline(id) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
 		return

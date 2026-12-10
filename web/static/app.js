@@ -38,6 +38,11 @@ const api = {
   createMachine: (name) => request("/api/machines", { method: "POST", body: JSON.stringify({ name }) }),
   deleteMachine: (id) => request("/api/machines/" + encodeURIComponent(id), { method: "DELETE" }),
   regenerateToken: (id) => request("/api/machines/" + encodeURIComponent(id) + "/token", { method: "POST" }),
+  setTerminalAllowed: (id, allowed) =>
+    request("/api/machines/" + encodeURIComponent(id), {
+      method: "PATCH",
+      body: JSON.stringify({ terminal_allowed: allowed }),
+    }),
 };
 
 function h(tag, attributes = {}, ...children) {
@@ -800,6 +805,28 @@ function renderDetail(id) {
   const title = h("h1", {}, "Machine");
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   const processes = h("div", { class: "processes" });
+  let terminalAllowed = false;
+  const terminalButton = h("button", { onClick: () => openTerminal(id) }, "Open terminal");
+  const allowButton = h("button", { onClick: toggleTerminal }, "Allow terminal");
+  terminalButton.disabled = true;
+  updateTerminalActions();
+
+  function updateTerminalActions() {
+    terminalButton.disabled = !terminalAllowed;
+    terminalButton.title = terminalAllowed ? "" : "Terminal is disabled for this machine";
+    allowButton.textContent = terminalAllowed ? "Disable terminal" : "Allow terminal";
+  }
+
+  async function toggleTerminal() {
+    try {
+      const updated = await api.setTerminalAllowed(id, !terminalAllowed);
+      terminalAllowed = Boolean(updated.terminal_allowed);
+      if (!terminalAllowed) closeTerminal();
+      updateTerminalActions();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
   render(
     h(
       "div",
@@ -816,7 +843,8 @@ function renderDetail(id) {
           h(
             "div",
             { class: "actions" },
-            h("button", { onClick: () => openTerminal(id) }, "Open terminal"),
+            terminalButton,
+            allowButton,
             h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token"),
             h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete"),
           ),
@@ -831,6 +859,8 @@ function renderDetail(id) {
   startPolling(async () => {
     const m = await api.machine(id);
     clearError();
+    terminalAllowed = Boolean(m.terminal_allowed);
+    updateTerminalActions();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));
     content.replaceChildren(detail(m));

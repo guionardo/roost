@@ -186,3 +186,22 @@ func TestStoreLoginAttemptsPersist(t *testing.T) {
 		t.Fatalf("attempts not persisted: %+v", got)
 	}
 }
+
+func TestStoreTerminalAllowlist(t *testing.T) {
+	s, _ := openTemp(t)
+	m, _, err := s.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	if m.TerminalAllowed {
+		t.Fatal("terminal should be disabled by default")
+	}
+	ok, err := s.SetTerminalAllowed(m.ID, true)
+	if err != nil || !ok {
+		t.Fatalf("SetTerminalAllowed: ok=%v err=%v", ok, err)
+	}
+	got, found := s.Machine(m.ID)
+	if !found || !got.TerminalAllowed {
+		t.Fatalf("terminal allowlist not updated: %+v found=%v", got, found)
+	}
+}

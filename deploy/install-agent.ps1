@@ -42,7 +42,8 @@ Set-Content -Path $runner -Value $cmd -Encoding ASCII
 $action = New-ScheduledTaskAction -Execute $runner -WorkingDirectory $agentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
-Register-ScheduledTask -TaskName "RoostAgent" -Action $action -Trigger $trigger -Principal $principal -Force | Out-Null
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName "RoostAgent" -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName "RoostAgent"
 
 Write-Host "installed RoostAgent for $user with a limited token (not SYSTEM)"

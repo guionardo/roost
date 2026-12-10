@@ -80,15 +80,16 @@ func (m AgentManifest) SignedBytes() ([]byte, error) {
 // MachineView is a machine as shown to the dashboard: stored identity plus live
 // state merged in by the server.
 type MachineView struct {
-	ID       string   `json:"id"`
-	Name     string   `json:"name"`
-	Hostname string   `json:"hostname"`
-	OS       string   `json:"os"`
-	Arch     string   `json:"arch"`
-	Version  string   `json:"version"`
-	Online   bool     `json:"online"`
-	LastSeen int64    `json:"last_seen"`
-	Metrics  *Metrics `json:"metrics,omitempty"`
+	ID              string   `json:"id"`
+	Name            string   `json:"name"`
+	Hostname        string   `json:"hostname"`
+	OS              string   `json:"os"`
+	Arch            string   `json:"arch"`
+	Version         string   `json:"version"`
+	TerminalAllowed bool     `json:"terminal_allowed"`
+	Online          bool     `json:"online"`
+	LastSeen        int64    `json:"last_seen"`
+	Metrics         *Metrics `json:"metrics,omitempty"`
 }
 
 type TermOpen struct {

@@ -25,16 +25,17 @@ type User struct {
 }
 
 type Machine struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	TokenHash  string `json:"token_hash"`
-	Hostname   string `json:"hostname,omitempty"`
-	OS         string `json:"os,omitempty"`
-	Arch       string `json:"arch,omitempty"`
-	Version    string `json:"version,omitempty"`
-	HardwareID string `json:"hardware_id,omitempty"`
-	Created    int64  `json:"created"`
-	LastSeen   int64  `json:"last_seen,omitempty"`
+	ID              string `json:"id"`
+	Name            string `json:"name"`
+	TokenHash       string `json:"token_hash"`
+	Hostname        string `json:"hostname,omitempty"`
+	OS              string `json:"os,omitempty"`
+	Arch            string `json:"arch,omitempty"`
+	Version         string `json:"version,omitempty"`
+	HardwareID      string `json:"hardware_id,omitempty"`
+	TerminalAllowed bool   `json:"terminal_allowed,omitempty"`
+	Created         int64  `json:"created"`
+	LastSeen        int64  `json:"last_seen,omitempty"`
 }
 
 type LoginAttempt struct {
@@ -215,6 +216,31 @@ func (s *Store) MachineByToken(token string) (Machine, bool) {
 		}
 	}
 	return Machine{}, false
+}
+
+func (s *Store) Machine(id string) (Machine, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, m := range s.data.Machines {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Machine{}, false
+}
+
+func (s *Store) SetTerminalAllowed(id string, allowed bool) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Machines {
+		if s.data.Machines[i].ID != id {
+			continue
+		}
+		s.data.Machines[i].TerminalAllowed = allowed
+		s.dirty = true
+		return true, s.saveLocked()
+	}
+	return false, nil
 }
 
 func (s *Store) RemoveMachine(id string) (bool, error) {
