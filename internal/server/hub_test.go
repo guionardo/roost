@@ -32,7 +32,7 @@ func TestHubDeliverProcesses(t *testing.T) {
 
 func TestRequestProcessesOffline(t *testing.T) {
 	h := NewHub(4)
-	_, err := h.RequestProcesses(t.Context(), "missing", time.Second)
+	_, err := h.RequestProcesses(t.Context(), "missing", protocol.ProcessRequest{Limit: 100}, time.Second)
 	if !errors.Is(err, ErrAgentOffline) {
 		t.Fatalf("err = %v, want ErrAgentOffline", err)
 	}

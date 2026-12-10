@@ -256,6 +256,24 @@ func TestTerminalAllowlist(t *testing.T) {
 	}
 }
 
+func TestQueryInt(t *testing.T) {
+	cases := []struct {
+		in   string
+		want int
+	}{
+		{"", 10},
+		{"0", 0},
+		{"25", 25},
+		{"-1", 10},
+		{"x", 10},
+	}
+	for _, tc := range cases {
+		if got := queryInt(tc.in, 10); got != tc.want {
+			t.Errorf("queryInt(%q) = %d; want %d", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestServerSelfMetrics(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {

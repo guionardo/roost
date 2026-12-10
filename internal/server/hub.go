@@ -209,7 +209,7 @@ func (h *Hub) Disconnect(machineID string) {
 
 // RequestProcesses asks an agent for its process list and waits for the
 // correlated reply (or a timeout).
-func (h *Hub) RequestProcesses(ctx context.Context, machineID string, ttl time.Duration) ([]protocol.Process, error) {
+func (h *Hub) RequestProcesses(ctx context.Context, machineID string, req protocol.ProcessRequest, ttl time.Duration) ([]protocol.Process, error) {
 	id := newRequestID()
 	ch := make(chan []protocol.Process, 1)
 	h.mu.Lock()
@@ -221,7 +221,7 @@ func (h *Hub) RequestProcesses(ctx context.Context, machineID string, ttl time.D
 		h.mu.Unlock()
 	}()
 
-	if !h.Send(machineID, protocol.Marshal(protocol.TypeGetProcs, id, protocol.ProcessRequest{Limit: 100})) {
+	if !h.Send(machineID, protocol.Marshal(protocol.TypeGetProcs, id, req)) {
 		return nil, ErrAgentOffline
 	}
 

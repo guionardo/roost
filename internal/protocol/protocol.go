@@ -66,7 +66,9 @@ type Process struct {
 }
 
 type ProcessRequest struct {
-	Limit int `json:"limit"`
+	Query  string `json:"query,omitempty"`
+	Offset int    `json:"offset,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
 }
 
 // AgentManifest describes the agent assets the server can distribute.

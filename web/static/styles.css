@@ -96,6 +96,8 @@ a.row:hover { background: var(--panel-2); }
 .row > span { min-width: 0; }
 
 .processes { margin-top: 16px; }
+.process-search { width: 240px; min-width: 180px; flex: 1 1 240px; }
+.process-more { margin-top: 10px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .section-head h2 { margin: 0; }
 .ptable { max-height: 60vh; overflow: auto; }
@@ -174,6 +176,8 @@ code { background: var(--panel-2); padding: 2px 6px; border-radius: 4px; }
 @media (max-width: 720px) {
   .row { grid-template-columns: 22px 1fr 58px 58px 58px; gap: 8px; }
   .row > :nth-child(3), .row > :nth-child(4), .row > :nth-child(5), .row > :nth-child(9) { display: none; }
+  .section-head { align-items: flex-start; flex-direction: column; }
+  .process-search { width: 100%; min-width: 0; flex: 1 1 100%; }
 }
 @media (max-width: 620px) {
   .grid { grid-template-columns: 1fr; }

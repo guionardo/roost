@@ -139,11 +139,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 			case protocol.TypeGetProcs:
 				var req protocol.ProcessRequest
 				_ = protocol.Into(env, &req)
-				limit := req.Limit
-				if limit <= 0 || limit > 500 {
-					limit = 100
-				}
-				_ = write(protocol.TypeProcesses, env.ID, collectProcesses(limit))
+				_ = write(protocol.TypeProcesses, env.ID, collectProcesses(req))
 			case protocol.TypeTermOpen:
 				var req protocol.TermOpen
 				if protocol.Into(env, &req) == nil {

@@ -210,7 +210,20 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
 	defer cancel()
-	procs, err := s.Hub.RequestProcesses(ctx, id, 5*time.Second)
+	req := protocol.ProcessRequest{
+		Offset: queryInt(r.URL.Query().Get("offset"), 0),
+		Limit:  queryInt(r.URL.Query().Get("limit"), 100),
+	}
+	if req.Limit <= 0 || req.Limit > 200 {
+		req.Limit = 100
+	}
+	if q := strings.TrimSpace(r.URL.Query().Get("q")); q != "" {
+		if len(q) > 100 {
+			q = q[:100]
+		}
+		req.Query = q
+	}
+	procs, err := s.Hub.RequestProcesses(ctx, id, req, 5*time.Second)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrAgentOffline):
@@ -337,6 +350,17 @@ func queryUint16(value string, fallback uint16) uint16 {
 		return fallback
 	}
 	return uint16(n)
+}
+
+func queryInt(value string, fallback int) int {
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		return fallback
+	}
+	return n
 }
 
 func (s *Server) handleMachineDelete(w http.ResponseWriter, r *http.Request) {

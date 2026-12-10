@@ -35,7 +35,14 @@ const api = {
     request("/api/password", { method: "POST", body: JSON.stringify({ current_password: current, new_password: next }) }),
   machines: () => request("/api/machines"),
   machine: (id) => request("/api/machines/" + encodeURIComponent(id)),
-  processes: (id) => request("/api/machines/" + encodeURIComponent(id) + "/processes"),
+  processes: (id, params = {}) => {
+    const query = new URLSearchParams();
+    if (params.q) query.set("q", params.q);
+    if (params.offset) query.set("offset", String(params.offset));
+    if (params.limit) query.set("limit", String(params.limit));
+    const suffix = query.toString() ? "?" + query.toString() : "";
+    return request("/api/machines/" + encodeURIComponent(id) + "/processes" + suffix);
+  },
   createMachine: (name) => request("/api/machines", { method: "POST", body: JSON.stringify({ name }) }),
   deleteMachine: (id) => request("/api/machines/" + encodeURIComponent(id), { method: "DELETE" }),
   regenerateToken: (id) => request("/api/machines/" + encodeURIComponent(id) + "/token", { method: "POST" }),
@@ -423,7 +430,16 @@ function detail(m) {
   return h("div", {}, cards, storageTable(disks), spark);
 }
 
-let processState = { machineId: null, loading: false, error: null, items: null };
+let processState = {
+  machineId: null,
+  loading: false,
+  error: null,
+  items: null,
+  query: "",
+  loadedQuery: "",
+  pageSize: 50,
+  hasMore: false,
+};
 
 function processTable(items) {
   const head = h(
@@ -451,32 +467,89 @@ function processTable(items) {
 
 function renderProcesses(box, id) {
   const state = processState;
+  const dirty = state.query.trim() !== state.loadedQuery;
+  const search = h("input", {
+    type: "search",
+    class: "process-search",
+    placeholder: "filter name, user or PID",
+    value: state.query,
+    onInput: (event) => {
+      state.query = event.target.value;
+    },
+    onKeyDown: (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        loadProcesses(box, id, false);
+      }
+    },
+  });
   const button = h(
     "button",
-    { onClick: () => loadProcesses(box, id), disabled: state.loading },
-    state.loading ? "Loading…" : state.items ? "Refresh" : "Load processes",
+    { onClick: () => loadProcesses(box, id, false), disabled: state.loading },
+    state.loading ? "Loading…" : dirty ? "Search" : state.items ? "Refresh" : "Load processes",
   );
+
   let body;
-  if (state.error) body = h("p", { class: "error" }, state.error);
-  else if (state.loading) body = h("p", { class: "muted" }, "Collecting processes…");
-  else if (state.items && state.items.length) body = processTable(state.items);
-  else if (state.items) body = h("p", { class: "muted" }, "No processes returned.");
-  else body = h("p", { class: "muted" }, "Fetched on demand to keep agents idle.");
+  if (state.error) {
+    body = h("p", { class: "error" }, state.error);
+  } else if (state.items && state.items.length) {
+    const more =
+      state.hasMore && !dirty
+        ? h(
+            "div",
+            { class: "actions process-more" },
+            h("button", { onClick: () => loadProcesses(box, id, true), disabled: state.loading }, "Load more"),
+          )
+        : null;
+    body = h(
+      "div",
+      {},
+      processTable(state.items),
+      h(
+        "p",
+        { class: "muted" },
+        `${state.items.length} shown${state.hasMore && !dirty ? " · more available" : " · end of list"}`,
+      ),
+      more,
+    );
+  } else if (state.items) {
+    body = h("p", { class: "muted" }, state.loadedQuery ? "No processes match." : "No processes returned.");
+  } else if (state.loading) {
+    body = h("p", { class: "muted" }, "Collecting processes…");
+  } else {
+    body = h("p", { class: "muted" }, "Fetched on demand to keep agents idle.");
+  }
+
   box.replaceChildren(
-    h("div", { class: "card" }, h("div", { class: "section-head" }, h("h2", {}, "Processes"), button), body),
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "section-head" }, h("h2", {}, "Processes"), h("div", { class: "actions" }, search, button)),
+      body,
+    ),
   );
 }
 
-async function loadProcesses(box, id) {
-  processState.loading = true;
-  processState.error = null;
+async function loadProcesses(box, id, append = false) {
+  const state = processState;
+  const query = append ? state.loadedQuery : state.query.trim();
+  const offset = append && state.items ? state.items.length : 0;
+  state.loading = true;
+  state.error = null;
   renderProcesses(box, id);
   try {
-    processState.items = await api.processes(id);
+    const page = await api.processes(id, { q: query, offset, limit: state.pageSize });
+    if (append && state.items) {
+      state.items = state.items.concat(page);
+    } else {
+      state.items = page;
+      state.loadedQuery = query;
+    }
+    state.hasMore = page.length === state.pageSize;
   } catch (error) {
-    processState.error = error.message;
+    state.error = error.message;
   } finally {
-    processState.loading = false;
+    state.loading = false;
     renderProcesses(box, id);
   }
 }
@@ -856,7 +929,16 @@ function openTerminal(machineId) {
 
 function renderDetail(id) {
   if (processState.machineId !== id) {
-    processState = { machineId: id, loading: false, error: null, items: null };
+    processState = {
+      machineId: id,
+      loading: false,
+      error: null,
+      items: null,
+      query: "",
+      loadedQuery: "",
+      pageSize: 50,
+      hasMore: false,
+    };
   }
   const title = h("h1", {}, "Machine");
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
