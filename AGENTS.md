@@ -97,8 +97,10 @@ Obscura renders xterm but does not deliver live PTY output.
   that touch the hub or metrics ring.
 - **No disk writes on hot paths.** Control data is a single JSON file; metrics
   and `last_seen` stay in memory (ADR-0003, ADR-0004).
-- **Non-root services.** Linux server `roost`, agent `roost-agent`; terminal
-  sessions are non-root and `NoNewPrivileges` blocks sudo (ADR-0015).
+- **Non-root services.** Linux server `roost`; the agent runs as an existing
+  non-root login user (`--user`, default `$SUDO_USER`) and the terminal inherits
+  that user's sudo rights. The fallback `roost-agent` system user keeps the
+  hardened unit (ADR-0015).
 - **No SQLite, no ORM, no config framework.** Stdlib first.
 - **No Node.js in the release path.** The dashboard is plain static assets
   (ADR-0013); `go build` alone produces the complete binary.
@@ -138,9 +140,9 @@ Obscura renders xterm but does not deliver live PTY output.
   Ed25519-signed and the binary SHA-256 is verified (ADR-0014, ADR-0016).
   Windows uses rename + a scheduled-task restart; pre-v0.0.8 Windows agents need
   one installer rollout before self-update works.
-- Server runs as `roost`, agent as `roost-agent`; terminal sessions inherit the
-  non-root agent user and read the token from a `0600` config via the
-  environment, not argv (ADR-0015).
+- Linux server runs as `roost`; the agent runs as an existing non-root login
+  user (fallback `roost-agent`). The terminal inherits that user; the token is
+  read from a `0600` config via the environment, not argv (ADR-0015).
 
 ## Conventions
 
@@ -182,12 +184,13 @@ Obscura renders xterm but does not deliver live PTY output.
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
   (`v0.0.8-test`); see `ROADMAP.md`.
-- The P0 and P1 backlogs are closed. Remaining work is P2–P3.
+- The P0 backlog is closed. P1 has one operational follow-up: switch the two
+  Linux agents to the existing `guionardo` service user. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
   flush is far inside eMMC endurance. All five agents are on `v0.0.8-test`.
-- `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
-  `/usr/local/bin` to the non-root installer (`roost-agent`,
-  `/usr/local/lib/roost-agent`); the fleet is fully non-root.
+- `guiosoft-info` and `guionote-hp` currently run as `roost-agent` from
+  `/usr/local/lib/roost-agent`; reinstall with sudo as `guionardo` to switch the
+  service user so the terminal inherits `sudo`.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

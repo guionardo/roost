@@ -40,7 +40,8 @@ Snapshot of the operator's test deployment (2026-12-10):
   guionardo-mac, guiosoft-info, mauricio).
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer (`roost-agent`,
-  `/usr/local/lib/roost-agent`); the old root files and drop-in were removed.
+  `/usr/local/lib/roost-agent`). They still need one reinstall with
+  `--user guionardo` so the terminal inherits `sudo`.
 - Server RSS measured at **6.5 MB baseline** and **7.9 MB with 20 machines**
   (VmRSS, 8.0 MB peak) during a 15-agent load test; `control.json` was 5.6 KB.
 - Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
@@ -180,6 +181,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   updates are now enabled
 - [x] Migrated the legacy root Linux agents (`guiosoft-info`, `guionote-hp`) to
   the non-root installer (`roost-agent`, `/usr/local/lib/roost-agent`)
+- [-] Reinstall `guiosoft-info` and `guionote-hp` with `--user guionardo` so the
+  terminal runs as the existing login user and can use sudo
 
 ### P2 — product and performance
 

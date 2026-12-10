@@ -12,16 +12,17 @@
 
 ## Service users
 
-- Linux: the agent runs as the system user `roost-agent`; terminal sessions are
-  non-root. `NoNewPrivileges=true` blocks setuid/`sudo`; add a sudoers rule and
-  remove that option deliberately if you need root commands.
+- Linux: the agent runs as an existing non-root login user, selected with
+  `--user` or defaulting to `$SUDO_USER`. The terminal inherits that user's
+  home and `sudo` rights. Without an existing user the installer creates the
+  hardened `roost-agent` system user, whose terminal cannot sudo.
 - macOS: the agent runs as the installing user (launchd).
 - Windows: the scheduled task runs as the installing user with a limited token,
   not `SYSTEM`. A dedicated non-admin account is recommended. The task has no
   execution time limit and restarts up to three times after a self-update.
 - Legacy Linux installs that run `/usr/local/bin/roost-agent` as root are not
-  non-root. Re-run `install-agent.sh` to migrate them to the `roost-agent` user
-  and `/opt/roost/agent`.
+  non-root. Re-run `install-agent.sh` (as sudo) to migrate them to an existing
+  login user or the hardened `roost-agent` fallback.
 
 ## Releases
 
@@ -110,5 +111,11 @@ Use the HTTPS public URL when installing over Cloudflare Tunnel. `--binary`/
 `-Binary` installs a local build. `install-agent.sh --dry-run` prints the plan
 without changing anything.
 
-The token is stored root/admin-only (`/etc/roost/agent.conf`,
-`C:\ProgramData\Roost\agent-token`) and read by a wrapper service.
+On Linux, run the installer with `sudo` as the user that should own the
+terminal (or pass `--user NAME`). That user runs the agent and the terminal, so
+its `sudo` rights are available in the terminal. The installer reuses the token
+from an existing `/etc/roost/agent.conf` when `--token` is omitted.
+
+The token is stored in a `0600` config owned by the service user on Linux/macOS
+(`/etc/roost/agent.conf`, `~/Library/Application Support/Roost/agent.conf`) or
+admin-only on Windows, and read by a wrapper service.
