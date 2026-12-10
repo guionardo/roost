@@ -27,9 +27,8 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.14-test`, agents `v0.0.14-test`
-  (Windows pending its next update check); server `:8080`, metrics `:9091`,
-  systemd units for server and agent.
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.15-test`, agents `v0.0.14-test`;
+  server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
 - Server self-metrics are exposed on `/metrics` and `/api/server`; the dashboard
@@ -41,13 +40,14 @@ Snapshot of the operator's test deployment (2026-12-10):
   pagination; the dashboard has a search box and **Load more**.
 - The server can trigger `check_update`; the dashboard has per-machine and bulk
   update-check buttons.
+- Dashboard live updates use an authenticated `/api/ws` refresh signal with a
+  15-second polling fallback.
 - Agent manifests are Ed25519-signed; the v0.0.12 agent verified and applied the
   v0.0.14 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
-- The Windows machine (`mauricio`) is online on `v0.0.8-test`; self-update is
-  active and its next check moves it to `v0.0.14-test`.
-- All five agents are online; four are on `v0.0.14-test`, Windows is waiting for
-  its next update check.
+- The Windows machine (`mauricio`) is online on `v0.0.14-test`; self-update and
+  server-triggered checks are active.
+- All five agents are online on `v0.0.14-test`.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -206,7 +206,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   and the dashboard server line
 - [x] Per-filesystem storage: used/free/total for every real mount, with
   `device`/`mountpoint` Prometheus labels and a dashboard storage table
-- [-] Dashboard live updates over WebSocket instead of 5 s polling
+- [x] Dashboard live updates over authenticated `/api/ws` refresh signal; 15 s
+  polling fallback
 - [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit
   pages, dashboard search and **Load more**
 - [x] Server-triggered `check_update` message with per-machine and bulk dashboard

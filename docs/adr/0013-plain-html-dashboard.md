@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Updated: 2026-12-10; live refresh WebSocket
 
 ## Context
 
@@ -19,6 +20,9 @@ machine detail (metrics + processes), terminal — and a real terminal needs
 - `xterm.js` and its CSS are **vendored** under `web/static/vendor/`; a Makefile
   target refreshes the copy. It is the only non-trivial JS dependency.
 - One ES module per view; a tiny render/state convention instead of a framework.
+- Live updates use an authenticated `/api/ws` WebSocket. The server sends a
+  `refresh` signal when live machine state changes; the view refetches through
+  the JSON API. A 15-second poll is the fallback if the socket is unavailable.
 - If the UI grows beyond ~6 views or needs complex shared state, adopt Alpine.js
   (no build step) or migrate to Vue. The server only serves a static directory, so
   the change stays at the asset layer.
