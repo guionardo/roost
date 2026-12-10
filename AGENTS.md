@@ -144,6 +144,8 @@ Obscura renders xterm but does not deliver live PTY output.
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json`; the manifest is
   Ed25519-signed and the binary SHA-256 is verified (ADR-0014, ADR-0016).
+  The server can send `check_update`; the dashboard has per-machine and bulk
+  update-check buttons.
   Windows uses rename + a scheduled-task restart; pre-v0.0.8 Windows agents need
   one installer rollout before self-update works.
 - Linux server runs as `roost`; the agent runs as an existing non-root login
@@ -189,7 +191,7 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.13-test`, agents `v0.0.12-test` except Windows pending its next
+  (server `v0.0.14-test`, agents `v0.0.14-test` except Windows pending its next
   update check); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
@@ -198,8 +200,8 @@ Obscura renders xterm but does not deliver live PTY output.
 - The Linux agents run as the existing `guionardo` user; the terminal inherits
   its home and `sudo` rights.
 - P2: server self-metrics and multi-filesystem storage shipped in `v0.0.10-test`;
-  process search/pagination in `v0.0.12-test`; `/metrics`, `/api/server`, and the
-  dashboard show server runtime and every mounted filesystem's used/free/total
-  bytes.
+  process search/pagination in `v0.0.12-test`; server-triggered update checks in
+  `v0.0.14-test`; `/metrics`, `/api/server`, and the dashboard show server runtime
+  and every mounted filesystem's used/free/total bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

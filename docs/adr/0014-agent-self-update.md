@@ -2,7 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; manifest signing added by ADR-0016; Windows updater added
+- Updated: 2026-12-10; manifest signing (ADR-0016), Windows updater, and
+  server-triggered checks
 
 ## Context
 
@@ -17,7 +18,9 @@ release does not scale. The server already distributes agent binaries
   Ed25519 signature (ADR-0016).
 - `make release` generates `manifest.json` alongside the agent binaries.
 - The agent checks the manifest at startup and every 6 hours. `-no-update`
-  disables checks.
+  disables checks. The server can also send `check_update` over the agent
+  WebSocket to trigger an immediate check; the dashboard exposes per-machine
+  **Check update** and bulk **Check updates** actions.
 - On a version mismatch, the agent downloads its platform asset, verifies the
   signature and SHA-256, and writes a temp file next to the executable.
 - **Unix:** rename the temp file over the binary and `syscall.Exec` the new

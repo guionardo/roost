@@ -84,6 +84,10 @@ apart). The installer also disables the task's default 3-day execution limit.
 Windows agents older than the first self-updating build cannot bootstrap this
 path: run `install-agent.ps1` once. After that, updates are automatic.
 
+The dashboard's **Check update** and **Check updates** buttons send a
+`check_update` message so agents check immediately instead of waiting for the
+6-hour ticker. Agents before `v0.0.14` ignore this message.
+
 Terminal access is disabled per machine by default. Enable it from the machine
 detail page; the server rejects disabled machines before opening a PTY.
 
