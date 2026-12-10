@@ -543,8 +543,12 @@ func (s *Server) MetricsHandler() http.Handler {
 		fmt.Fprintln(w, "# TYPE roost_cpu_percent gauge")
 		fmt.Fprintln(w, "# TYPE roost_mem_used_bytes gauge")
 		fmt.Fprintln(w, "# TYPE roost_mem_total_bytes gauge")
+		fmt.Fprintln(w, "# HELP roost_disk_used_bytes Used bytes per mounted filesystem.")
 		fmt.Fprintln(w, "# TYPE roost_disk_used_bytes gauge")
+		fmt.Fprintln(w, "# HELP roost_disk_total_bytes Total bytes per mounted filesystem.")
 		fmt.Fprintln(w, "# TYPE roost_disk_total_bytes gauge")
+		fmt.Fprintln(w, "# HELP roost_disk_free_bytes Free bytes per mounted filesystem.")
+		fmt.Fprintln(w, "# TYPE roost_disk_free_bytes gauge")
 		fmt.Fprintln(w, "# TYPE roost_uptime_seconds gauge")
 		fmt.Fprintln(w, "# TYPE roost_agent_uptime_seconds gauge")
 		fmt.Fprintln(w, "# TYPE roost_idle_seconds gauge")
@@ -568,8 +572,20 @@ func (s *Server) MetricsHandler() http.Handler {
 			fmt.Fprintf(w, "roost_cpu_percent{%s} %g\n", labels, mm.CPU)
 			fmt.Fprintf(w, "roost_mem_used_bytes{%s} %d\n", labels, mm.MemUsed)
 			fmt.Fprintf(w, "roost_mem_total_bytes{%s} %d\n", labels, mm.MemTotal)
-			fmt.Fprintf(w, "roost_disk_used_bytes{%s} %d\n", labels, mm.DiskUsed)
-			fmt.Fprintf(w, "roost_disk_total_bytes{%s} %d\n", labels, mm.DiskTotal)
+			if len(mm.Disks) > 0 {
+				for _, d := range mm.Disks {
+					diskLabels := fmt.Sprintf("%s,device=%q,mountpoint=%q,fstype=%q", labels, d.Device, d.Mount, d.FSType)
+					fmt.Fprintf(w, "roost_disk_used_bytes{%s} %d\n", diskLabels, d.Used)
+					fmt.Fprintf(w, "roost_disk_total_bytes{%s} %d\n", diskLabels, d.Total)
+					fmt.Fprintf(w, "roost_disk_free_bytes{%s} %d\n", diskLabels, d.Free)
+				}
+			} else {
+				fmt.Fprintf(w, "roost_disk_used_bytes{%s} %d\n", labels, mm.DiskUsed)
+				fmt.Fprintf(w, "roost_disk_total_bytes{%s} %d\n", labels, mm.DiskTotal)
+				if mm.DiskTotal >= mm.DiskUsed {
+					fmt.Fprintf(w, "roost_disk_free_bytes{%s} %d\n", labels, mm.DiskTotal-mm.DiskUsed)
+				}
+			}
 			fmt.Fprintf(w, "roost_uptime_seconds{%s} %d\n", labels, mm.UptimeSeconds)
 			fmt.Fprintf(w, "roost_agent_uptime_seconds{%s} %d\n", labels, mm.AgentUptimeSeconds)
 			if mm.IdleSeconds >= 0 {

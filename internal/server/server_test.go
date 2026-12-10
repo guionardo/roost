@@ -91,6 +91,38 @@ func TestMetricsHandlerIncludesUptime(t *testing.T) {
 	}
 }
 
+func TestMetricsHandlerEmitsPerDisk(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	srv := New(store)
+	srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{
+		Disks: []protocol.DiskUsage{
+			{Device: "/dev/sda1", Mount: "/", FSType: "ext4", Used: 10, Free: 20, Total: 30},
+			{Device: "/dev/sdb1", Mount: "/data", FSType: "xfs", Used: 5, Free: 15, Total: 20},
+		},
+	})
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`device="/dev/sda1"`,
+		`mountpoint="/"`,
+		`mountpoint="/data"`,
+		"roost_disk_free_bytes",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("per-disk metric %q missing:\n%s", want, body)
+		}
+	}
+}
+
 func TestMetricsHandlerRequiresBearerToken(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {

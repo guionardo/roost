@@ -34,17 +34,27 @@ type Register struct {
 	HardwareID string `json:"hardware_id,omitempty"`
 }
 
+type DiskUsage struct {
+	Device string `json:"device"`
+	Mount  string `json:"mount"`
+	FSType string `json:"fstype,omitempty"`
+	Used   uint64 `json:"used"`
+	Free   uint64 `json:"free"`
+	Total  uint64 `json:"total"`
+}
+
 type Metrics struct {
-	CPU                float64 `json:"cpu"`
-	MemUsed            uint64  `json:"mem_used"`
-	MemTotal           uint64  `json:"mem_total"`
-	DiskUsed           uint64  `json:"disk_used"`
-	DiskTotal          uint64  `json:"disk_total"`
-	UptimeSeconds      uint64  `json:"uptime_seconds"`
-	AgentUptimeSeconds uint64  `json:"agent_uptime_seconds"`
-	IdleSeconds        float64 `json:"idle_seconds"`
-	Foreground         string  `json:"foreground"`
-	TS                 int64   `json:"ts"`
+	CPU                float64     `json:"cpu"`
+	MemUsed            uint64      `json:"mem_used"`
+	MemTotal           uint64      `json:"mem_total"`
+	DiskUsed           uint64      `json:"disk_used"`
+	DiskTotal          uint64      `json:"disk_total"`
+	Disks              []DiskUsage `json:"disks,omitempty"`
+	UptimeSeconds      uint64      `json:"uptime_seconds"`
+	AgentUptimeSeconds uint64      `json:"agent_uptime_seconds"`
+	IdleSeconds        float64     `json:"idle_seconds"`
+	Foreground         string      `json:"foreground"`
+	TS                 int64       `json:"ts"`
 }
 
 type Process struct {

@@ -332,10 +332,55 @@ function sparkline(values) {
   return svg;
 }
 
+function disksOf(met) {
+  if (Array.isArray(met.disks) && met.disks.length) return met.disks;
+  if (met.disk_total) {
+    const used = met.disk_used || 0;
+    return [{ mount: "/", device: "", fstype: "", used, free: Math.max(0, met.disk_total - used), total: met.disk_total }];
+  }
+  return [];
+}
+
+function fmtDiskBytes(value) {
+  return value === 0 ? "0 B" : fmtBytes(value);
+}
+
+function storageTable(disks) {
+  if (!disks.length) return null;
+  const head = h(
+    "div",
+    { class: "diskrow head" },
+    h("span", {}, "Mount"),
+    h("span", {}, "Device"),
+    h("span", { class: "num" }, "Used / Total"),
+    h("span", { class: "num" }, "Free"),
+    h("span", {}, "Usage"),
+  );
+  const rows = disks.map((d) =>
+    h(
+      "div",
+      { class: "diskrow" },
+      h("span", { class: "truncate" }, d.mount || "—"),
+      h("span", { class: "muted truncate" }, [d.device, d.fstype].filter(Boolean).join(" · ") || "—"),
+      h("span", { class: "num" }, `${fmtDiskBytes(d.used || 0)} / ${fmtDiskBytes(d.total || 0)}`),
+      h("span", { class: "num" }, fmtDiskBytes(d.free || 0)),
+      bar(pct(d.used || 0, d.total || 0)),
+    ),
+  );
+  return h(
+    "div",
+    { class: "card storage" },
+    h("h2", {}, `Mounted filesystems · ${disks.length}`),
+    h("div", { class: "disk-table" }, head, ...rows),
+  );
+}
+
 function detail(m) {
   const met = m.metrics || {};
   const memPct = pct(met.mem_used, met.mem_total);
-  const diskPct = pct(met.disk_used, met.disk_total);
+  const disks = disksOf(met);
+  const primary = disks.find((d) => d.mount === "/" || /^[A-Za-z]:[\\/]?$/.test(d.mount)) || disks[0];
+  const primaryPct = pct(primary?.used, primary?.total);
   const cards = h(
     "div",
     { class: "grid" },
@@ -354,10 +399,14 @@ function detail(m) {
       h("p", { class: "muted" }, fmtPct(memPct)),
     ),
     card(
-      "Disk",
-      met.disk_total ? `${fmtBytes(met.disk_used)} / ${fmtBytes(met.disk_total)}` : "—",
-      bar(diskPct),
-      h("p", { class: "muted" }, fmtPct(diskPct)),
+      "Storage",
+      disks.length ? `${disks.length} mounted` : "—",
+      disks.length ? bar(primaryPct) : null,
+      h(
+        "p",
+        { class: "muted" },
+        primary ? `${fmtDiskBytes(primary.free)} free of ${fmtDiskBytes(primary.total)} on ${primary.mount}` : "no data",
+      ),
     ),
     card("Host", m.hostname || "—", h("p", { class: "muted" }, `${m.os || "—"}/${m.arch || "—"}`)),
     card("Agent", m.version || "—", h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8))),
@@ -371,7 +420,7 @@ function detail(m) {
     h("h2", {}, `CPU history · ${ring.length} samples · peak ${peak.toFixed(0)}%`),
     sparkline(cpus),
   );
-  return h("div", {}, cards, spark);
+  return h("div", {}, cards, storageTable(disks), spark);
 }
 
 let processState = { machineId: null, loading: false, error: null, items: null };
