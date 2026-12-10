@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/guionardo/roost/internal/protocol"
 )
@@ -220,5 +221,45 @@ func TestTerminalAllowlist(t *testing.T) {
 	srv.handleTerminal(rec, req)
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("enabled offline terminal status = %d", rec.Code)
+	}
+}
+
+func TestServerSelfMetrics(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	srv := New(store)
+	srv.startedAt = time.Now().Add(-time.Hour)
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("metrics status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, name := range []string{
+		"roost_server_uptime_seconds",
+		"roost_server_goroutines",
+		"roost_server_rss_bytes",
+		"roost_server_heap_alloc_bytes",
+		"roost_server_gc_count",
+	} {
+		if !strings.Contains(body, name) {
+			t.Fatalf("metric %s missing", name)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	srv.handleServerStats(rec, httptest.NewRequest(http.MethodGet, "/api/server", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("server stats status = %d", rec.Code)
+	}
+	var stats ServerStats
+	if err := json.Unmarshal(rec.Body.Bytes(), &stats); err != nil {
+		t.Fatalf("decode stats: %v", err)
+	}
+	if stats.UptimeSeconds < 3600 || stats.Goroutines < 1 || stats.Version == "" {
+		t.Fatalf("unexpected stats: %+v", stats)
 	}
 }

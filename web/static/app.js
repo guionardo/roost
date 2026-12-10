@@ -26,6 +26,7 @@ async function request(path, options = {}) {
 
 const api = {
   health: () => request("/healthz"),
+  server: () => request("/api/server"),
   me: () => request("/api/me"),
   login: (username, password) =>
     request("/api/login", { method: "POST", body: JSON.stringify({ username, password }) }),
@@ -642,6 +643,7 @@ async function removeMachine(id) {
 
 function renderList() {
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
+  const serverLine = h("p", { class: "muted" }, "");
   render(
     h(
       "div",
@@ -661,6 +663,7 @@ function renderList() {
             h("button", { onClick: openAddMachine }, "Add machine"),
           ),
         ),
+        serverLine,
         errorBox(),
         content,
       ),
@@ -669,6 +672,10 @@ function renderList() {
   startPolling(async () => {
     const machines = await api.machines();
     clearError();
+    try {
+      const stats = await api.server();
+      serverLine.textContent = `server ${stats.version} · up ${fmtUptime(stats.uptime_seconds)} · RSS ${fmtBytes(stats.rss_bytes)} · ${stats.goroutines} goroutines · ${stats.gc_count} GCs`;
+    } catch {}
     const count = document.getElementById("count");
     if (count) count.textContent = `${machines.length} registered`;
     content.replaceChildren(machines.length ? machineTable(machines) : emptyState());

@@ -38,6 +38,7 @@ type Server struct {
 	Auth         *Auth
 	AgentsDir    string
 	MetricsToken string
+	startedAt    time.Time
 	mux          *http.ServeMux
 	upgrader     websocket.Upgrader
 }
@@ -48,6 +49,7 @@ func New(store *Store) *Server {
 		Hub:       NewHub(120),
 		Auth:      NewAuth(store),
 		AgentsDir: "agents",
+		startedAt: time.Now(),
 		mux:       http.NewServeMux(),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
@@ -78,6 +80,7 @@ func (s *Server) routes() {
 		s.serveDownload(w, r, "manifest.json", "application/json")
 	})
 	s.mux.Handle("GET /api/me", s.Auth.Require(http.HandlerFunc(s.Auth.Me)))
+	s.mux.Handle("GET /api/server", s.Auth.Require(http.HandlerFunc(s.handleServerStats)))
 	s.mux.Handle("POST /api/password", s.Auth.Require(http.HandlerFunc(s.Auth.ChangePassword)))
 	s.mux.Handle("GET /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", s.Auth.Require(http.HandlerFunc(s.handleMachines)))
@@ -391,6 +394,10 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "version": Version})
 }
 
+func (s *Server) handleServerStats(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.selfStats())
+}
+
 func (s *Server) handleAgentWS(w http.ResponseWriter, r *http.Request) {
 	token := bearerToken(r)
 	if token == "" {
@@ -507,6 +514,28 @@ func (s *Server) MetricsHandler() http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		stats := s.selfStats()
+		fmt.Fprintln(w, "# HELP roost_server_uptime_seconds Server process uptime.")
+		fmt.Fprintln(w, "# TYPE roost_server_uptime_seconds gauge")
+		fmt.Fprintln(w, "# HELP roost_server_goroutines Current goroutine count.")
+		fmt.Fprintln(w, "# TYPE roost_server_goroutines gauge")
+		fmt.Fprintln(w, "# HELP roost_server_rss_bytes Resident set size (VmRSS on Linux).")
+		fmt.Fprintln(w, "# TYPE roost_server_rss_bytes gauge")
+		fmt.Fprintln(w, "# HELP roost_server_heap_alloc_bytes Allocated Go heap bytes.")
+		fmt.Fprintln(w, "# TYPE roost_server_heap_alloc_bytes gauge")
+		fmt.Fprintln(w, "# HELP roost_server_heap_sys_bytes Go heap bytes obtained from the OS.")
+		fmt.Fprintln(w, "# TYPE roost_server_heap_sys_bytes gauge")
+		fmt.Fprintln(w, "# HELP roost_server_gc_count Completed garbage collections.")
+		fmt.Fprintln(w, "# TYPE roost_server_gc_count counter")
+		fmt.Fprintln(w, "# HELP roost_server_gc_pause_seconds_total Total GC pause time.")
+		fmt.Fprintln(w, "# TYPE roost_server_gc_pause_seconds_total counter")
+		fmt.Fprintf(w, "roost_server_uptime_seconds %d\n", stats.UptimeSeconds)
+		fmt.Fprintf(w, "roost_server_goroutines %d\n", stats.Goroutines)
+		fmt.Fprintf(w, "roost_server_rss_bytes %d\n", stats.RSSBytes)
+		fmt.Fprintf(w, "roost_server_heap_alloc_bytes %d\n", stats.HeapAllocBytes)
+		fmt.Fprintf(w, "roost_server_heap_sys_bytes %d\n", stats.HeapSysBytes)
+		fmt.Fprintf(w, "roost_server_gc_count %d\n", stats.GCCount)
+		fmt.Fprintf(w, "roost_server_gc_pause_seconds_total %g\n", stats.GCPauseSeconds)
 		fmt.Fprintln(w, "# HELP roost_up Whether the agent is connected.")
 		fmt.Fprintln(w, "# TYPE roost_up gauge")
 		fmt.Fprintln(w, "# HELP roost_last_seen_seconds Unix time of the last heartbeat.")
