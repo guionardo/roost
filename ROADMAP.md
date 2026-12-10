@@ -27,10 +27,12 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server and agent `v0.0.8-test`; server `:8080`,
-  metrics `:9091`, systemd units for server and agent.
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.9-test`, agents `v0.0.8-test`;
+  server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
+- Server self-metrics are exposed on `/metrics` and `/api/server`; the dashboard
+  shows uptime, RSS, goroutines, and GC. Live sample: ~6 MB RSS, 21 goroutines.
 - Agent manifests are Ed25519-signed; the v0.0.7 agent verified and applied the
   v0.0.8 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
@@ -192,7 +194,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [-] Terminal reconnect/resume after a browser or network drop
 - [-] Multiple terminal sessions per machine
 - [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
-- [-] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics` and the dashboard
+- [x] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics`, `/api/server`,
+  and the dashboard server line
 - [-] Dashboard live updates over WebSocket instead of 5 s polling
 - [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
 - [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)

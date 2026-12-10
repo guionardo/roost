@@ -79,4 +79,11 @@ roost_uptime_seconds{...}
 roost_agent_uptime_seconds{...}
 roost_idle_seconds{...}
 roost_last_seen_seconds{...}
+roost_server_uptime_seconds
+roost_server_goroutines
+roost_server_rss_bytes
+roost_server_heap_alloc_bytes
+roost_server_heap_sys_bytes
+roost_server_gc_count
+roost_server_gc_pause_seconds_total
 ```

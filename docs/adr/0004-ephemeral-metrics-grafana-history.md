@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Updated: 2026-12-10; server runtime gauges
 
 ## Context
 
@@ -28,6 +29,8 @@ trend, but long-term storage on the server is undesirable (RAM and flash wear).
   for local development and logs a warning.
 - A push exporter can be added alongside the `/metrics` handler later without
   changing the hub.
+- The listener also exposes the server's own runtime footprint: uptime,
+  goroutines, RSS, Go heap allocation, and GC counters.
 
 Example series:
 
@@ -42,6 +45,13 @@ roost_uptime_seconds{...} ...
 roost_agent_uptime_seconds{...} ...
 roost_idle_seconds{...} ...
 roost_last_seen_seconds{...} ...
+roost_server_uptime_seconds 3600
+roost_server_goroutines 18
+roost_server_rss_bytes 7920000
+roost_server_heap_alloc_bytes ...
+roost_server_heap_sys_bytes ...
+roost_server_gc_count 42
+roost_server_gc_pause_seconds_total 0.03
 ```
 
 ## Consequences
