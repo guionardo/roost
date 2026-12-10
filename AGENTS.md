@@ -138,6 +138,8 @@ Obscura renders xterm but does not deliver live PTY output.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
   each machine must have `terminal_allowed` enabled (default off). Windows
   ConPTY is deferred to v1.1 (ADR-0007).
+- Process lists are on demand: the agent filters by name, user, or PID before
+  applying offset/limit; the dashboard has a search box and **Load more**.
 - The server hosts agent binaries, installers and `manifest.json` under
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json`; the manifest is
@@ -187,7 +189,7 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.11-test`, agents `v0.0.10-test` except Windows pending its next
+  (server `v0.0.13-test`, agents `v0.0.12-test` except Windows pending its next
   update check); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
@@ -196,7 +198,8 @@ Obscura renders xterm but does not deliver live PTY output.
 - The Linux agents run as the existing `guionardo` user; the terminal inherits
   its home and `sudo` rights.
 - P2: server self-metrics and multi-filesystem storage shipped in `v0.0.10-test`;
-  `/metrics`, `/api/server`, and the dashboard show server runtime and every
-  mounted filesystem's used/free/total bytes.
+  process search/pagination in `v0.0.12-test`; `/metrics`, `/api/server`, and the
+  dashboard show server runtime and every mounted filesystem's used/free/total
+  bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

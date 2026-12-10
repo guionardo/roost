@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.11-test`, agents `v0.0.10-test`
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.13-test`, agents `v0.0.12-test`
   (Windows pending its next update check); server `:8080`, metrics `:9091`,
   systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
@@ -37,12 +37,14 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Storage is per mounted filesystem with used/free/total; the detail page shows
   every mount. Live counts: NanoPi 1, guionote-hp 5, guionardo-mac 3,
   guiosoft-info 11.
-- Agent manifests are Ed25519-signed; the v0.0.8 agent verified and applied the
-  v0.0.10 update (ADR-0016).
+- Process lists support server-side search by name/user/PID and offset/limit
+  pagination; the dashboard has a search box and **Load more**.
+- Agent manifests are Ed25519-signed; the v0.0.10 agent verified and applied the
+  v0.0.12 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
 - The Windows machine (`mauricio`) is online on `v0.0.8-test`; self-update is
-  active and its next check moves it to `v0.0.10-test`.
-- All five agents are online; four are on `v0.0.10-test`, Windows is waiting for
+  active and its next check moves it to `v0.0.12-test`.
+- All five agents are online; four are on `v0.0.12-test`, Windows is waiting for
   its next update check.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
@@ -203,7 +205,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [x] Per-filesystem storage: used/free/total for every real mount, with
   `device`/`mountpoint` Prometheus labels and a dashboard storage table
 - [-] Dashboard live updates over WebSocket instead of 5 s polling
-- [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
+- [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit
+  pages, dashboard search and **Load more**
 - [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
 - [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
