@@ -34,6 +34,14 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Agent manifests are Ed25519-signed; the v0.0.7 agent verified and applied the
   v0.0.8 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
+- The Windows machine (`mauricio`) is online on `v0.0.8-test`; the one-time
+  installer rollout is complete and self-update is active.
+- All five agents are online on `v0.0.8-test` (NanoPi, guionote-hp,
+  guionardo-mac, guiosoft-info, mauricio).
+- `guiosoft-info` and `guionote-hp` are legacy root installs under
+  `/usr/local/bin`; they were updated manually and got a
+  `ReadWritePaths=/usr/local/bin` drop-in for self-update. Migrating them to the
+  non-root installer remains pending.
 - Server RSS measured at **6.5 MB baseline** and **7.9 MB with 20 machines**
   (VmRSS, 8.0 MB peak) during a 15-agent load test; `control.json` was 5.6 KB.
 - Grafana dashboard and `RoostMachineOffline` alert rule are loaded.
@@ -167,10 +175,12 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   ~1.6 MB/day at 20 machines; 5 min kept)
 - [x] Measure server RSS on the NanoPi under load (6.5 MB baseline, 7.9 MB with
   20 machines, 8.0 MB peak)
-- [x] Test cross-built agents live: 15 darwin v0.0.8 agents connected; the real
-  Windows host is online (v0.0.4)
-- [-] Roll the v0.0.8 Windows agent out once with the installer (pre-v0.0.8
-  Windows agents cannot self-update)
+- [x] Test cross-built agents live: all five agents are online on `v0.0.8-test`
+  (Linux, macOS, Windows), including 15 darwin load-test agents
+- [x] Rolled the v0.0.8 Windows agent out once with the installer; automatic
+  updates are now enabled
+- [-] Migrate the legacy root Linux agents (`guiosoft-info`, `guionote-hp`) to
+  the current non-root installer (`roost-agent` user, `/opt/roost/agent`)
 
 ### P2 — product and performance
 

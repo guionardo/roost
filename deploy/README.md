@@ -19,6 +19,9 @@
 - Windows: the scheduled task runs as the installing user with a limited token,
   not `SYSTEM`. A dedicated non-admin account is recommended. The task has no
   execution time limit and restarts up to three times after a self-update.
+- Legacy Linux installs that run `/usr/local/bin/roost-agent` as root are not
+  non-root. Re-run `install-agent.sh` to migrate them to the `roost-agent` user
+  and `/opt/roost/agent`.
 
 ## Releases
 
