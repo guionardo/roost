@@ -89,6 +89,8 @@ func (s *Server) routes() {
 	s.mux.Handle("PATCH /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachinePatch)))
 	s.mux.Handle("GET /api/machines/{id}/processes", s.Auth.Require(http.HandlerFunc(s.handleProcesses)))
 	s.mux.Handle("POST /api/machines/{id}/token", s.Auth.Require(http.HandlerFunc(s.handleRegenerateToken)))
+	s.mux.Handle("POST /api/machines/{id}/update", s.Auth.Require(http.HandlerFunc(s.handleMachineUpdate)))
+	s.mux.Handle("POST /api/agents/update", s.Auth.Require(http.HandlerFunc(s.handleAgentsUpdate)))
 	s.mux.Handle("GET /api/machines/{id}/terminal", s.Auth.Require(http.HandlerFunc(s.handleTerminal)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
@@ -391,6 +393,29 @@ func (s *Server) handleRegenerateToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Hub.Disconnect(id)
 	writeJSON(w, http.StatusOK, map[string]string{"token": token})
+}
+
+func (s *Server) handleMachineUpdate(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.Store.Machine(id); !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	if !s.Hub.TriggerUpdate(id) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "requested"})
+}
+
+func (s *Server) handleAgentsUpdate(w http.ResponseWriter, r *http.Request) {
+	requested := 0
+	for _, m := range s.Store.Machines() {
+		if s.Hub.TriggerUpdate(m.ID) {
+			requested++
+		}
+	}
+	writeJSON(w, http.StatusAccepted, map[string]int{"requested": requested})
 }
 
 func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {

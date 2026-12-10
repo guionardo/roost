@@ -32,9 +32,7 @@ func (a *Agent) updateLoop(ctx context.Context) {
 		slog.Info("agent self-update is not supported on this platform")
 		return
 	}
-	if err := a.checkUpdate(ctx); err != nil {
-		slog.Warn("agent update check failed", "err", err)
-	}
+	a.checkUpdateLogged(ctx)
 	ticker := time.NewTicker(updateInterval)
 	defer ticker.Stop()
 	for {
@@ -42,10 +40,29 @@ func (a *Agent) updateLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := a.checkUpdate(ctx); err != nil {
-				slog.Warn("agent update check failed", "err", err)
-			}
+			a.checkUpdateLogged(ctx)
+		case <-a.updateTrigger:
+			a.checkUpdateLogged(ctx)
 		}
+	}
+}
+
+func (a *Agent) checkUpdateLogged(ctx context.Context) {
+	if err := a.checkUpdate(ctx); err != nil {
+		slog.Warn("agent update check failed", "err", err)
+	}
+}
+
+// triggerUpdateCheck asks the update loop to check now. It does not block and
+// coalesces bursts into one pending check.
+func (a *Agent) triggerUpdateCheck() {
+	if a.cfg.DisableUpdate || !canSelfUpdate() {
+		return
+	}
+	slog.Info("update check requested by server")
+	select {
+	case a.updateTrigger <- struct{}{}:
+	default:
 	}
 }
 

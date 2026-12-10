@@ -44,6 +44,16 @@ func TestUpdateKeyFor(t *testing.T) {
 	}
 }
 
+func TestTriggerUpdateCheck(t *testing.T) {
+	a := New(Config{})
+	a.triggerUpdateCheck()
+	select {
+	case <-a.updateTrigger:
+	default:
+		t.Fatal("update check was not queued")
+	}
+}
+
 func TestVerifyManifest(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

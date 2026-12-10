@@ -38,6 +38,29 @@ func TestRequestProcessesOffline(t *testing.T) {
 	}
 }
 
+func TestTriggerUpdate(t *testing.T) {
+	h := NewHub(4)
+	ac := &agentConn{send: make(chan []byte, 1), done: make(chan struct{})}
+	h.mu.Lock()
+	h.agents["m1"] = ac
+	h.mu.Unlock()
+	if !h.TriggerUpdate("m1") {
+		t.Fatal("trigger should be queued")
+	}
+	select {
+	case msg := <-ac.send:
+		env, err := protocol.Decode(msg)
+		if err != nil || env.Type != protocol.TypeCheckUpdate {
+			t.Fatalf("frame = %+v, err = %v", env, err)
+		}
+	default:
+		t.Fatal("no update trigger delivered")
+	}
+	if h.TriggerUpdate("missing") {
+		t.Fatal("offline machine should not accept a trigger")
+	}
+}
+
 func TestHubTerminalSession(t *testing.T) {
 	h := NewHub(4)
 	term, err := h.StartTerminal("m1", "s1")

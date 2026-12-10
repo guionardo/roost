@@ -207,6 +207,11 @@ func (h *Hub) Disconnect(machineID string) {
 	}
 }
 
+// TriggerUpdate asks a connected agent to check the manifest immediately.
+func (h *Hub) TriggerUpdate(machineID string) bool {
+	return h.Send(machineID, protocol.Marshal(protocol.TypeCheckUpdate, "", struct{}{}))
+}
+
 // RequestProcesses asks an agent for its process list and waits for the
 // correlated reply (or a timeout).
 func (h *Hub) RequestProcesses(ctx context.Context, machineID string, req protocol.ProcessRequest, ttl time.Duration) ([]protocol.Process, error) {

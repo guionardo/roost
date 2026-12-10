@@ -51,6 +51,8 @@ const api = {
       method: "PATCH",
       body: JSON.stringify({ terminal_allowed: allowed }),
     }),
+  checkUpdate: (id) => request("/api/machines/" + encodeURIComponent(id) + "/update", { method: "POST" }),
+  checkAllUpdates: () => request("/api/agents/update", { method: "POST" }),
 };
 
 function h(tag, attributes = {}, ...children) {
@@ -763,6 +765,24 @@ async function removeMachine(id) {
   }
 }
 
+async function checkAgentUpdate(id) {
+  try {
+    await api.checkUpdate(id);
+    alert("Update check requested. The agent will report a new version after it updates.");
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+async function checkAllAgentUpdates() {
+  try {
+    const result = await api.checkAllUpdates();
+    alert(`Update check requested for ${result.requested} online agent(s).`);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
 function renderList() {
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   const serverLine = h("p", { class: "muted" }, "");
@@ -782,6 +802,7 @@ function renderList() {
             "div",
             { class: "actions" },
             h("span", { class: "muted", id: "count" }, ""),
+            h("button", { onClick: checkAllAgentUpdates }, "Check updates"),
             h("button", { onClick: openAddMachine }, "Add machine"),
           ),
         ),
@@ -983,6 +1004,7 @@ function renderDetail(id) {
             { class: "actions" },
             terminalButton,
             allowButton,
+            h("button", { onClick: () => checkAgentUpdate(id) }, "Check update"),
             h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token"),
             h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete"),
           ),

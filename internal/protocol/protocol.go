@@ -10,19 +10,20 @@ type Envelope struct {
 }
 
 const (
-	TypeRegister   = "register"
-	TypeHeartbeat  = "heartbeat"
-	TypeMetrics    = "metrics"
-	TypeProcesses  = "processes"
-	TypeAck        = "ack"
-	TypeError      = "error"
-	TypeGetMetrics = "get_metrics"
-	TypeGetProcs   = "get_processes"
-	TypeTermOpen   = "term_open"
-	TypeTermData   = "term_data"
-	TypeTermResize = "term_resize"
-	TypeTermClose  = "term_close"
-	TypeTermExit   = "term_exit"
+	TypeRegister    = "register"
+	TypeHeartbeat   = "heartbeat"
+	TypeMetrics     = "metrics"
+	TypeProcesses   = "processes"
+	TypeAck         = "ack"
+	TypeError       = "error"
+	TypeGetMetrics  = "get_metrics"
+	TypeGetProcs    = "get_processes"
+	TypeCheckUpdate = "check_update"
+	TypeTermOpen    = "term_open"
+	TypeTermData    = "term_data"
+	TypeTermResize  = "term_resize"
+	TypeTermClose   = "term_close"
+	TypeTermExit    = "term_exit"
 )
 
 type Register struct {

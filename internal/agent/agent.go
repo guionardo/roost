@@ -28,9 +28,10 @@ type Config struct {
 }
 
 type Agent struct {
-	cfg      Config
-	hardware string
-	dialer   websocket.Dialer
+	cfg           Config
+	hardware      string
+	dialer        websocket.Dialer
+	updateTrigger chan struct{}
 }
 
 func New(cfg Config) *Agent {
@@ -44,9 +45,10 @@ func New(cfg Config) *Agent {
 		cfg.Version = "dev"
 	}
 	return &Agent{
-		cfg:      cfg,
-		hardware: hardwareID(),
-		dialer:   websocket.Dialer{HandshakeTimeout: 10 * time.Second},
+		cfg:           cfg,
+		hardware:      hardwareID(),
+		dialer:        websocket.Dialer{HandshakeTimeout: 10 * time.Second},
+		updateTrigger: make(chan struct{}, 1),
 	}
 }
 
@@ -136,6 +138,8 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 				continue
 			}
 			switch env.Type {
+			case protocol.TypeCheckUpdate:
+				a.triggerUpdateCheck()
 			case protocol.TypeGetProcs:
 				var req protocol.ProcessRequest
 				_ = protocol.Into(env, &req)
