@@ -123,7 +123,8 @@ Obscura renders xterm but does not deliver live PTY output.
   Durable history is Grafana's job; a Prometheus scraper (kube-prometheus-stack
   in the live deployment) pulls `/metrics` with a bearer token from
   `ROOST_METRICS_TOKEN` (ADR-0004). The same endpoint exposes server uptime,
-  goroutines, RSS, heap, and GC counters.
+  goroutines, RSS, heap, and GC counters. Disk metrics are emitted per mounted
+  filesystem with `device`, `mountpoint`, and `fstype` labels.
 - Sessions are HS256 JWTs in `HttpOnly` cookies; agent tokens are 32-byte random
   secrets stored only as SHA-256 hashes (ADR-0005). The dashboard can rotate the
   password, which rotates the JWT secret and signs out every session.
@@ -132,7 +133,8 @@ Obscura renders xterm but does not deliver live PTY output.
   headers are honored only with `-trust-proxy`.
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013); it shows the server version, a server runtime line
-  (uptime/RSS/goroutines/GC), and each machine's agent version.
+  (uptime/RSS/goroutines/GC), each machine's agent version, and a detail-page
+  table of every mounted filesystem with used, free, and total bytes.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
   each machine must have `terminal_allowed` enabled (default off). Windows
   ConPTY is deferred to v1.1 (ADR-0007).
@@ -185,14 +187,16 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.9-test`, agents `v0.0.8-test`); see `ROADMAP.md`.
+  (server `v0.0.11-test`, agents `v0.0.10-test` except Windows pending its next
+  update check); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
-  flush is far inside eMMC endurance. All five agents are on `v0.0.8-test`.
+  flush is far inside eMMC endurance.
 - The Linux agents run as the existing `guionardo` user; the terminal inherits
   its home and `sudo` rights.
-- P2: server self-metrics shipped in `v0.0.9-test`; `/metrics` and the dashboard
-  show server uptime, RSS, goroutines, heap, and GC counters.
+- P2: server self-metrics and multi-filesystem storage shipped in `v0.0.10-test`;
+  `/metrics`, `/api/server`, and the dashboard show server runtime and every
+  mounted filesystem's used/free/total bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

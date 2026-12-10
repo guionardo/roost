@@ -27,19 +27,23 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.9-test`, agents `v0.0.8-test`;
-  server `:8080`, metrics `:9091`, systemd units for server and agent.
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.11-test`, agents `v0.0.10-test`
+  (Windows pending its next update check); server `:8080`, metrics `:9091`,
+  systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
 - Server self-metrics are exposed on `/metrics` and `/api/server`; the dashboard
   shows uptime, RSS, goroutines, and GC. Live sample: ~6 MB RSS, 21 goroutines.
-- Agent manifests are Ed25519-signed; the v0.0.7 agent verified and applied the
-  v0.0.8 update (ADR-0016).
+- Storage is per mounted filesystem with used/free/total; the detail page shows
+  every mount. Live counts: NanoPi 1, guionote-hp 5, guionardo-mac 3,
+  guiosoft-info 11.
+- Agent manifests are Ed25519-signed; the v0.0.8 agent verified and applied the
+  v0.0.10 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
-- The Windows machine (`mauricio`) is online on `v0.0.8-test`; the one-time
-  installer rollout is complete and self-update is active.
-- All five agents are online on `v0.0.8-test` (NanoPi, guionote-hp,
-  guionardo-mac, guiosoft-info, mauricio).
+- The Windows machine (`mauricio`) is online on `v0.0.8-test`; self-update is
+  active and its next check moves it to `v0.0.10-test`.
+- All five agents are online; four are on `v0.0.10-test`, Windows is waiting for
+  its next update check.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -196,6 +200,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
 - [x] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics`, `/api/server`,
   and the dashboard server line
+- [x] Per-filesystem storage: used/free/total for every real mount, with
+  `device`/`mountpoint` Prometheus labels and a dashboard storage table
 - [-] Dashboard live updates over WebSocket instead of 5 s polling
 - [-] Process list pagination/search — discuss client-side filter (list is capped at 100) vs server-side limit/query and sort options
 - [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)

@@ -20,7 +20,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 ### Incluído no v1
 - Autenticação local simples (usuário/senha ou token de sessão) e listagem de máquinas registradas.
 - Status de conexão (`online`/`offline`), *last seen* e métrica de atividade do usuário (tempo ocioso / em uso) — **adiada no v1** (ADR-0010).
-- Coleta de carga de **CPU**, **memória**, **disco** e **uptime** do host e do agente.
+- Coleta de carga de **CPU**, **memória**, **uptime** do host e do agente, e de **todos os sistemas de arquivos montados** (usado, livre e total por ponto de montagem).
 - Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos).
 - Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente) — **adiada no v1** (ADR-0010).
 - **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux e macOS; ConPTY no Windows **adiado para v1.1**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável. As sessões executam como o usuário do agente (não root; ADR-0015) e cada máquina precisa ter o terminal **habilitado explicitamente** (padrão: desabilitado).

@@ -73,8 +73,9 @@ roost_up{...}
 roost_cpu_percent{...}
 roost_mem_used_bytes{...}
 roost_mem_total_bytes{...}
-roost_disk_used_bytes{...}
-roost_disk_total_bytes{...}
+roost_disk_used_bytes{...,device="...",mountpoint="..."}
+roost_disk_total_bytes{...,device="...",mountpoint="..."}
+roost_disk_free_bytes{...,device="...",mountpoint="..."}
 roost_uptime_seconds{...}
 roost_agent_uptime_seconds{...}
 roost_idle_seconds{...}
