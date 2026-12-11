@@ -195,8 +195,7 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.17-test`, agents `v0.0.17-test`; `mauricio` needs one wrapper
-  installer run after the update); see `ROADMAP.md`.
+  (server `v0.0.17-test`, agents `v0.0.17-test`); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store

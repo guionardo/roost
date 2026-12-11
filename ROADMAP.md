@@ -47,9 +47,8 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Agent manifests are Ed25519-signed; the v0.0.14 agent verified and applied the
   v0.0.17 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
-- `mauricio` went offline after the update trigger because its old Windows task
-  did not restart the updater. It needs one run of the new wrapper installer;
-  the other four agents are online on `v0.0.17-test`.
+- All five agents are online on `v0.0.17-test`; the Windows wrapper restart loop
+  is active.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
