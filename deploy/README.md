@@ -79,14 +79,17 @@ directory; the server picks them up without a restart. Republishing an older
 signed manifest rolls agents back (no channel or replay protection yet).
 
 On Windows the agent renames the running `.exe`, swaps in the new binary, and
-exits with status 1; the scheduled task restarts it (3 attempts, one minute
-apart). The installer also disables the task's default 3-day execution limit.
+exits with status 1. The installer-generated `agent-run.cmd` loops on exit code
+1 and starts the new binary itself; the scheduled task restart policy is a
+backup. The installer also disables the task's default 3-day execution limit.
 Windows agents older than the first self-updating build cannot bootstrap this
 path: run `install-agent.ps1` once. After that, updates are automatic.
 
 The dashboard's **Check update** and **Check updates** buttons send a
 `check_update` message so agents check immediately instead of waiting for the
-6-hour ticker. Agents before `v0.0.14` ignore this message.
+6-hour ticker. Agents `v0.0.17` and later reply with `update_status`
+(`up_to_date`, `updating`, or `failed`); older agents fall back to a version
+comparison.
 
 Terminal access is disabled per machine by default. Enable it from the machine
 detail page; the server rejects disabled machines before opening a PTY.

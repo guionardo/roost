@@ -21,14 +21,19 @@ release does not scale. The server already distributes agent binaries
   disables checks. The server can also send `check_update` over the agent
   WebSocket to trigger an immediate check; the dashboard exposes per-machine
   **Check update** and bulk **Check updates** actions.
+- A `check_update` request with an envelope ID is answered with `update_status`:
+  `up_to_date`, `updating`, or `failed`, with current/target versions and an
+  error. The API returns the agent's status; older agents that do not answer
+  fall back to comparing the stored machine version with the manifest.
 - On a version mismatch, the agent downloads its platform asset, verifies the
   signature and SHA-256, and writes a temp file next to the executable.
 - **Unix:** rename the temp file over the binary and `syscall.Exec` the new
   binary with the same arguments and environment.
 - **Windows:** rename the running `roost-agent.exe` to `.old`, move the new
-  binary into place, and exit with status 1. The installer configures the
-  scheduled task with a restart policy (3 attempts, 1 minute apart); the task
-  starts the new binary. A `.old` file is removed on the next start.
+  binary into place, and exit with status 1. The installer-generated
+  `agent-run.cmd` loops on exit code 1 and starts the new binary itself; the
+  scheduled task restart policy is a backup. A `.old` file is removed on the
+  next start.
 
 ## Consequences
 
@@ -39,8 +44,12 @@ release does not scale. The server already distributes agent binaries
   grants the installing user modify rights on `C:\ProgramData\Roost\agent`.
 - The Windows task sets `ExecutionTimeLimit` to zero; without it Task Scheduler
   would stop the long-running agent after its default three-day limit.
+- The Windows wrapper loop keeps the agent under the task process and restarts
+  it after an update; the Task Scheduler restart policy is only a fallback.
 - Windows agents older than the first self-updating build cannot bootstrap this
   path; run the updated installer once. After that, updates are automatic.
+- Agents older than `v0.0.17` do not send `update_status`; the API falls back to
+  version comparison until they are updated.
 - The manifest is signed; a compromised server cannot forge an update without
   the operator's private key (ADR-0016). The binary SHA-256 is still verified.
 - Any version difference triggers an update, including a downgrade. Rollback is

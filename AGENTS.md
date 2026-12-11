@@ -146,10 +146,12 @@ Obscura renders xterm but does not deliver live PTY output.
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json`; the manifest is
   Ed25519-signed and the binary SHA-256 is verified (ADR-0014, ADR-0016).
-  The server can send `check_update`; the dashboard has per-machine and bulk
-  update-check buttons.
-  Windows uses rename + a scheduled-task restart; pre-v0.0.8 Windows agents need
-  one installer rollout before self-update works.
+  The server can send `check_update`; `v0.0.17+` agents reply with
+  `update_status` (`up_to_date`/`updating`/`failed`), and the dashboard has
+  per-machine and bulk update-check buttons.
+  Windows uses rename + an installer-generated wrapper loop; the scheduled task
+  restart policy is a backup. Pre-v0.0.8 Windows agents need one installer
+  rollout before self-update works.
 - Linux server runs as `roost`; the agent runs as an existing non-root login
   user (fallback `roost-agent`). The terminal inherits that user; the token is
   read from a `0600` config via the environment, not argv (ADR-0015).
@@ -193,7 +195,8 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.15-test`, agents `v0.0.14-test`); see `ROADMAP.md`.
+  (server `v0.0.17-test`, agents `v0.0.17-test`; `mauricio` needs one wrapper
+  installer run after the update); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
@@ -202,8 +205,9 @@ Obscura renders xterm but does not deliver live PTY output.
   its home and `sudo` rights.
 - P2: server self-metrics and multi-filesystem storage shipped in `v0.0.10-test`;
   process search/pagination in `v0.0.12-test`; server-triggered update checks in
-  `v0.0.14-test`; live dashboard refresh in `v0.0.15-test`; `/metrics`,
-  `/api/server`, and the dashboard show server runtime and every mounted
-  filesystem's used/free/total bytes.
+  `v0.0.14-test`; update-status acknowledgments in `v0.0.17-test`; live
+  dashboard refresh in `v0.0.15-test`; `/metrics`, `/api/server`, and the
+  dashboard show server runtime and every mounted filesystem's used/free/total
+  bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.15-test`, agents `v0.0.14-test`;
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.17-test`, agents `v0.0.17-test`;
   server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
@@ -40,14 +40,16 @@ Snapshot of the operator's test deployment (2026-12-10):
   pagination; the dashboard has a search box and **Load more**.
 - The server can trigger `check_update`; the dashboard has per-machine and bulk
   update-check buttons.
+- Agents `v0.0.17+` acknowledge with `update_status` (`up_to_date`, `updating`,
+  `failed`); the server returns that status to the dashboard.
 - Dashboard live updates use an authenticated `/api/ws` refresh signal with a
   15-second polling fallback.
-- Agent manifests are Ed25519-signed; the v0.0.12 agent verified and applied the
-  v0.0.14 update (ADR-0016).
+- Agent manifests are Ed25519-signed; the v0.0.14 agent verified and applied the
+  v0.0.17 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
-- The Windows machine (`mauricio`) is online on `v0.0.14-test`; self-update and
-  server-triggered checks are active.
-- All five agents are online on `v0.0.14-test`.
+- `mauricio` went offline after the update trigger because its old Windows task
+  did not restart the updater. It needs one run of the new wrapper installer;
+  the other four agents are online on `v0.0.17-test`.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -216,8 +218,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   polling fallback
 - [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit
   pages, dashboard search and **Load more**
-- [x] Server-triggered `check_update` message with per-machine and bulk dashboard
-  actions (`v0.0.14-test`)
+- [x] Server-triggered `check_update` with per-machine and bulk dashboard actions;
+  `update_status` acknowledgments in `v0.0.17-test`
 - [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
 - [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
