@@ -74,6 +74,10 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/logout", s.Auth.Logout)
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /download/agent/{os}/{arch}", s.handleAgentDownload)
+	s.mux.HandleFunc("GET /download/agent/beta/manifest.json", func(w http.ResponseWriter, r *http.Request) {
+		s.serveDownload(w, r, "beta/manifest.json", "application/json")
+	})
+	s.mux.HandleFunc("GET /download/agent/beta/{os}/{arch}", s.handleBetaAgentDownload)
 	s.mux.HandleFunc("GET /download/install-agent.sh", func(w http.ResponseWriter, r *http.Request) {
 		s.serveDownload(w, r, "install-agent.sh", "text/plain; charset=utf-8")
 	})
@@ -511,6 +515,15 @@ func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 	s.serveDownload(w, r, name, "application/octet-stream")
 }
 
+func (s *Server) handleBetaAgentDownload(w http.ResponseWriter, r *http.Request) {
+	name, ok := agentAssets[r.PathValue("os")+"/"+r.PathValue("arch")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.serveDownload(w, r, "beta/"+name, "application/octet-stream")
+}
+
 func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, name, contentType string) {
 	path := filepath.Join(s.AgentsDir, name)
 	info, err := os.Stat(path)
@@ -519,7 +532,7 @@ func (s *Server) serveDownload(w http.ResponseWriter, r *http.Request, name, con
 		return
 	}
 	w.Header().Set("Content-Type", contentType)
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(name)+`"`)
 	http.ServeFile(w, r, path)
 }
 

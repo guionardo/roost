@@ -178,6 +178,22 @@ func TestAgentDownload(t *testing.T) {
 		t.Fatalf("content type = %q", got)
 	}
 
+	betaDir := filepath.Join(dir, "beta")
+	if err := os.MkdirAll(betaDir, 0o755); err != nil {
+		t.Fatalf("create beta dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(betaDir, "roost-agent_linux_amd64"), []byte("beta-binary"), 0o644); err != nil {
+		t.Fatalf("write beta asset: %v", err)
+	}
+	req = httptest.NewRequest(http.MethodGet, "/download/agent/beta/linux/amd64", nil)
+	req.SetPathValue("os", "linux")
+	req.SetPathValue("arch", "amd64")
+	rec = httptest.NewRecorder()
+	srv.handleBetaAgentDownload(rec, req)
+	if rec.Code != http.StatusOK || rec.Body.String() != "beta-binary" {
+		t.Fatalf("beta download status=%d body=%q", rec.Code, rec.Body.String())
+	}
+
 	req = httptest.NewRequest(http.MethodGet, "/download/agent/linux/ppc", nil)
 	req.SetPathValue("os", "linux")
 	req.SetPathValue("arch", "ppc")

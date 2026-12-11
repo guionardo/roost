@@ -12,6 +12,8 @@ import (
 	"github.com/guionardo/roost/internal/protocol"
 )
 
+const processSampleWindow = 500 * time.Millisecond
+
 // collectProcesses samples twice so CPUPercent has a delta, then filters and
 // returns a page sorted by CPU. Name and user are fetched for every process so
 // search can find entries outside the top page.
@@ -25,7 +27,7 @@ func collectProcesses(req protocol.ProcessRequest) []protocol.Process {
 		byPID[p.Pid] = p
 		_, _ = p.CPUPercent()
 	}
-	time.Sleep(200 * time.Millisecond)
+	time.Sleep(processSampleWindow)
 
 	out := make([]protocol.Process, 0, len(procs))
 	for pid, p := range byPID {

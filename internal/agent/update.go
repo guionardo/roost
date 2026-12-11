@@ -91,7 +91,8 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 		return a.updateFailed(id, "", err)
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
-	manifest, err := fetchManifest(ctx, client, base)
+	channel := updateChannel(a.cfg)
+	manifest, err := fetchManifest(ctx, client, base, channel)
 	if err != nil {
 		return a.updateFailed(id, "", err)
 	}
@@ -105,7 +106,7 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	if err != nil {
 		return a.updateFailed(id, manifest.Version, err)
 	}
-	statePath := filepath.Join(filepath.Dir(exe), "agent-update.seq")
+	statePath := filepath.Join(filepath.Dir(exe), updateStateName(channel))
 	stored, err := readUpdateSequence(statePath)
 	if err != nil {
 		return a.updateFailed(id, manifest.Version, fmt.Errorf("read update sequence: %w", err))
@@ -146,7 +147,7 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	if !ok {
 		return a.updateFailed(id, manifest.Version, fmt.Errorf("no agent asset for %s", key))
 	}
-	tmp, err := downloadAsset(ctx, client, base, key, asset, exe)
+	tmp, err := downloadAsset(ctx, client, base, channel, key, asset, exe)
 	if err != nil {
 		return a.updateFailed(id, manifest.Version, err)
 	}
@@ -208,9 +209,27 @@ func updateAction(sequence, stored int64, manifestVersion, currentVersion string
 	}
 }
 
-func fetchManifest(ctx context.Context, client *http.Client, base string) (protocol.AgentManifest, error) {
+func updateChannel(cfg Config) string {
+	if strings.EqualFold(strings.TrimSpace(cfg.UpdateChannel), "beta") {
+		return "beta"
+	}
+	return "stable"
+}
+
+func updateStateName(channel string) string {
+	if channel == "beta" {
+		return "agent-update-beta.seq"
+	}
+	return "agent-update.seq"
+}
+
+func fetchManifest(ctx context.Context, client *http.Client, base, channel string) (protocol.AgentManifest, error) {
 	var manifest protocol.AgentManifest
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/download/agent/manifest.json", nil)
+	manifestPath := "manifest.json"
+	if channel == "beta" {
+		manifestPath = "beta/manifest.json"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/download/agent/"+manifestPath, nil)
 	if err != nil {
 		return manifest, err
 	}
@@ -265,8 +284,12 @@ func verifyManifest(manifest protocol.AgentManifest) error {
 	return nil
 }
 
-func downloadAsset(ctx context.Context, client *http.Client, base, key string, asset protocol.AgentAsset, exe string) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/download/agent/"+key, nil)
+func downloadAsset(ctx context.Context, client *http.Client, base, channel, key string, asset protocol.AgentAsset, exe string) (string, error) {
+	prefix := base + "/download/agent/"
+	if channel == "beta" {
+		prefix += "beta/"
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, prefix+key, nil)
 	if err != nil {
 		return "", err
 	}

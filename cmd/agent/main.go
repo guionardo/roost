@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -21,6 +22,7 @@ func main() {
 	heartbeat := flag.Duration("heartbeat", 10*time.Second, "heartbeat interval")
 	metrics := flag.Duration("metrics", 30*time.Second, "metrics interval")
 	noUpdate := flag.Bool("no-update", false, "disable agent self-update")
+	updateChannel := flag.String("update-channel", cmp.Or(os.Getenv("ROOST_UPDATE_CHANNEL"), "stable"), "update channel: stable or beta")
 	logFile := flag.String("log-file", os.Getenv("ROOST_LOG_FILE"), "agent log file (default is per-OS)")
 	logMaxSize := flag.Int64("log-max-size", 2<<20, "maximum log file size in bytes")
 	logBackups := flag.Int("log-backups", 3, "number of rotated log files to keep")
@@ -35,6 +37,11 @@ func main() {
 		slog.Error("invalid server URL", "err", err)
 		os.Exit(2)
 	}
+	channel := strings.ToLower(strings.TrimSpace(*updateChannel))
+	if channel != "stable" && channel != "beta" {
+		slog.Error("invalid update channel", "channel", *updateChannel)
+		os.Exit(2)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -46,6 +53,7 @@ func main() {
 		Metrics:       *metrics,
 		Version:       version,
 		DisableUpdate: *noUpdate,
+		UpdateChannel: channel,
 		LogFile:       *logFile,
 		LogMaxSize:    *logMaxSize,
 		LogBackups:    *logBackups,
@@ -56,7 +64,7 @@ func main() {
 		defer cleanup()
 	}
 
-	slog.Info("roost-agent starting", "version", version, "server", endpoint)
+	slog.Info("roost-agent starting", "version", version, "server", endpoint, "update_channel", channel)
 	agent.New(cfg).Run(ctx)
 	slog.Info("roost-agent stopped")
 }

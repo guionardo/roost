@@ -25,6 +25,7 @@ type Config struct {
 	Metrics       time.Duration
 	Version       string
 	DisableUpdate bool
+	UpdateChannel string
 	LogFile       string
 	LogMaxSize    int64
 	LogBackups    int

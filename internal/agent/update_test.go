@@ -80,6 +80,28 @@ func TestUpdateSequenceState(t *testing.T) {
 	}
 }
 
+func TestUpdateChannelSelection(t *testing.T) {
+	cases := []struct {
+		value     string
+		channel   string
+		stateName string
+	}{
+		{"", "stable", "agent-update.seq"},
+		{"stable", "stable", "agent-update.seq"},
+		{"BETA", "beta", "agent-update-beta.seq"},
+		{" beta ", "beta", "agent-update-beta.seq"},
+	}
+	for _, tc := range cases {
+		cfg := Config{UpdateChannel: tc.value}
+		if got := updateChannel(cfg); got != tc.channel {
+			t.Errorf("updateChannel(%q) = %q; want %q", tc.value, got, tc.channel)
+		}
+		if got := updateStateName(tc.channel); got != tc.stateName {
+			t.Errorf("updateStateName(%q) = %q; want %q", tc.channel, got, tc.stateName)
+		}
+	}
+}
+
 func TestUpdateAction(t *testing.T) {
 	cases := []struct {
 		name      string

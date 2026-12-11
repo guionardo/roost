@@ -6,6 +6,7 @@ SERVER=${ROOST_SERVER:-}
 TOKEN=${ROOST_TOKEN:-}
 BINARY=${ROOST_BINARY:-}
 AGENT_USER=${ROOST_USER:-}
+CHANNEL=${ROOST_CHANNEL:-stable}
 DRY_RUN=0
 
 usage() {
@@ -15,14 +16,15 @@ Usage: install-agent.sh --server URL [--token TOKEN] [options]
   --server URL   Roost server base URL (http:// or https://)
   --token TOKEN  Machine token; defaults to the existing /etc/roost/agent.conf
   --user USER    Linux service user (default: $SUDO_USER, else roost-agent)
+  --channel CH   Update channel: stable (default) or beta
   --binary PATH  Install a local binary instead of downloading
   --dry-run      Print what would happen, change nothing
   -h, --help     Show this help
 
-Downloads the agent from <server>/download/agent/<os>/<arch>.
+Downloads the agent from <server>/download/agent/[beta/]<os>/<arch>.
 An existing non-root user gets a normal login terminal (sudo works);
 the fallback roost-agent system user keeps the hardened unit.
-Environment: ROOST_SERVER, ROOST_TOKEN, ROOST_BINARY, ROOST_USER
+Environment: ROOST_SERVER, ROOST_TOKEN, ROOST_BINARY, ROOST_USER, ROOST_CHANNEL
 EOF
 }
 
@@ -35,6 +37,7 @@ while [ "$#" -gt 0 ]; do
     --server) need_value "$@"; SERVER=$2; shift 2 ;;
     --token) need_value "$@"; TOKEN=$2; shift 2 ;;
     --user) need_value "$@"; AGENT_USER=$2; shift 2 ;;
+    --channel) need_value "$@"; CHANNEL=$2; shift 2 ;;
     --binary) need_value "$@"; BINARY=$2; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -58,6 +61,10 @@ printf '%s' "$TOKEN" | grep -Eq '^[A-Za-z0-9_-]+$' || {
   echo "invalid machine token" >&2
   exit 2
 }
+case "$CHANNEL" in
+  stable|beta) ;;
+  *) echo "invalid update channel: $CHANNEL" >&2; exit 2 ;;
+esac
 
 OS=$(uname -s)
 ARCH=$(uname -m)
@@ -85,7 +92,9 @@ if [ -n "$BINARY" ]; then
   [ -f "$BINARY" ] || { echo "binary not found: $BINARY" >&2; exit 1; }
   SRC=$BINARY
 else
-  URL="${SERVER%/}/download/agent/${os}/${arch}"
+  PREFIX=""
+  [ "$CHANNEL" = beta ] && PREFIX="beta/"
+  URL="${SERVER%/}/download/agent/${PREFIX}${os}/${arch}"
   echo "downloading ${URL}"
   if [ "$DRY_RUN" = 1 ]; then
     SRC="(download ${os}/${arch})"
@@ -157,7 +166,7 @@ ReadWritePaths=/usr/local/lib/roost-agent'
   chown root:"$AGENT_GROUP" /etc/roost
   chmod 0750 /etc/roost
   umask 077
-  printf 'ROOST_SERVER=%s\nROOST_TOKEN=%s\n' "$SERVER" "$TOKEN" > /etc/roost/agent.conf
+  printf 'ROOST_SERVER=%s\nROOST_TOKEN=%s\nROOST_UPDATE_CHANNEL=%s\n' "$SERVER" "$TOKEN" "$CHANNEL" > /etc/roost/agent.conf
   chown "$AGENT_USER":"$AGENT_GROUP" /etc/roost/agent.conf
   chmod 0600 /etc/roost/agent.conf
   cat > /usr/local/lib/roost-agent/agent-run.sh <<'EOF'
@@ -201,7 +210,7 @@ else
   install -d -m 0755 "$BIN_DIR" "$APP_DIR" "$HOME/Library/LaunchAgents"
   install -m 0755 "$SRC" "$BIN_DIR/roost-agent"
   umask 077
-  printf 'ROOST_SERVER=%s\nROOST_TOKEN=%s\n' "$SERVER" "$TOKEN" > "$APP_DIR/agent.conf"
+  printf 'ROOST_SERVER=%s\nROOST_TOKEN=%s\nROOST_UPDATE_CHANNEL=%s\n' "$SERVER" "$TOKEN" "$CHANNEL" > "$APP_DIR/agent.conf"
   cat > "$APP_DIR/agent-run.sh" <<'EOF'
 #!/bin/sh
 set -a

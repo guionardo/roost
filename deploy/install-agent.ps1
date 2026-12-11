@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory = $true)][string]$Server,
     [Parameter(Mandatory = $true)][string]$Token,
-    [string]$Binary = ""
+    [string]$Binary = "",
+    [ValidateSet("stable", "beta")][string]$Channel = "stable"
 )
 
 $ErrorActionPreference = "Stop"
@@ -32,7 +33,8 @@ if ($Binary -ne "") {
     if (-not (Test-Path $Binary)) { throw "binary not found: $Binary" }
     Copy-Item $Binary $exe -Force
 } else {
-    $url = $Server.TrimEnd('/') + "/download/agent/windows/amd64"
+    $prefix = if ($Channel -eq "beta") { "beta/" } else { "" }
+    $url = $Server.TrimEnd('/') + "/download/agent/" + $prefix + "windows/amd64"
     Write-Host "downloading $url"
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
 }
@@ -50,7 +52,7 @@ $cmd = @"
 @echo off
 set /p TOKEN=<"$tokenFile"
 :run
-"$exe" -server "$Server" -token "%TOKEN%" -heartbeat 10s -metrics 30s -log-file "$logFile"
+"$exe" -server "$Server" -token "%TOKEN%" -heartbeat 10s -metrics 30s -update-channel "$Channel" -log-file "$logFile"
 if errorlevel 1 (
   ping -n 4 127.0.0.1 >nul
   goto run
