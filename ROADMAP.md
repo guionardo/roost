@@ -207,7 +207,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   checks/updates, commands received from the server, and errors to a local file
   with automatic size-based rotation and bounded retention. The server can ask
   the agent to send a tail/range, and the dashboard shows the logs. Redact tokens
-  and other secrets. Needs an ADR before implementation.
+  and other secrets. See ADR-0020.
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
 - [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
 - [x] Friendly terminal-busy state: `terminal_busy` in the machine view, disabled

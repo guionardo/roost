@@ -197,6 +197,7 @@ Obscura renders xterm but does not deliver live PTY output.
 | [0017](./docs/adr/0017-process-search-pagination.md) | Agent-side process search and pagination | Accepted |
 | [0018](./docs/adr/0018-agent-file-transfer.md) | Agent file transfer (design constraints) | Proposed |
 | [0019](./docs/adr/0019-update-replay-protection.md) | Signed sequence update replay protection | Accepted |
+| [0020](./docs/adr/0020-agent-event-log.md) | Agent event log with size rotation and retrieval | Accepted |
 
 ## Current status
 
