@@ -1020,7 +1020,7 @@ function openTerminal(machineId) {
       term.write(message);
     }
   };
-  ws.onerror = () => term.write("\r\n[connection error]\r\n");
+  ws.onerror = () => term.write("\r\n[terminal unavailable: it may already be open on another session]\r\n");
   ws.onclose = () => {
     if (activeTerminal === state) term.write("\r\n[disconnected]\r\n");
   };
@@ -1044,14 +1044,32 @@ function renderDetail(id) {
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   const processes = h("div", { class: "processes" });
   let terminalAllowed = false;
-  const terminalButton = h("button", { onClick: () => openTerminal(id) }, "Open terminal");
+  let terminalBusy = false;
+  const terminalButton = h(
+    "button",
+    {
+      onClick: () => {
+        if (terminalBusy) {
+          alert("A terminal session is already open for this machine.");
+          return;
+        }
+        openTerminal(id);
+      },
+    },
+    "Open terminal",
+  );
   const allowButton = h("button", { onClick: toggleTerminal }, "Allow terminal");
   terminalButton.disabled = true;
   updateTerminalActions();
 
   function updateTerminalActions() {
-    terminalButton.disabled = !terminalAllowed;
-    terminalButton.title = terminalAllowed ? "" : "Terminal is disabled for this machine";
+    terminalButton.disabled = !terminalAllowed || terminalBusy;
+    terminalButton.title = !terminalAllowed
+      ? "Terminal is disabled for this machine"
+      : terminalBusy
+        ? "A terminal session is already open"
+        : "";
+    terminalButton.textContent = !terminalAllowed ? "Terminal disabled" : terminalBusy ? "Terminal busy" : "Open terminal";
     allowButton.textContent = terminalAllowed ? "Disable terminal" : "Allow terminal";
   }
 
@@ -1099,6 +1117,7 @@ function renderDetail(id) {
     const m = await api.machine(id);
     clearError();
     terminalAllowed = Boolean(m.terminal_allowed);
+    terminalBusy = Boolean(m.terminal_busy);
     updateTerminalActions();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));

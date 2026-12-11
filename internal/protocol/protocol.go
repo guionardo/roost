@@ -108,6 +108,7 @@ type MachineView struct {
 	Arch            string   `json:"arch"`
 	Version         string   `json:"version"`
 	TerminalAllowed bool     `json:"terminal_allowed"`
+	TerminalBusy    bool     `json:"terminal_busy"`
 	Online          bool     `json:"online"`
 	LastSeen        int64    `json:"last_seen"`
 	Metrics         *Metrics `json:"metrics,omitempty"`

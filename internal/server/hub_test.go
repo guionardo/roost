@@ -96,6 +96,9 @@ func TestHubTerminalSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartTerminal: %v", err)
 	}
+	if !h.TerminalBusy("m1") {
+		t.Fatal("terminal should be busy")
+	}
 	if _, err := h.StartTerminal("m1", "s2"); !errors.Is(err, ErrTerminalBusy) {
 		t.Fatalf("second StartTerminal err = %v, want ErrTerminalBusy", err)
 	}
@@ -121,6 +124,9 @@ func TestHubTerminalSession(t *testing.T) {
 	}
 
 	h.EndTerminal("s1")
+	if h.TerminalBusy("m1") {
+		t.Fatal("terminal should be free after EndTerminal")
+	}
 	if _, err := h.StartTerminal("m1", "s3"); err != nil {
 		t.Fatalf("slot not released: %v", err)
 	}

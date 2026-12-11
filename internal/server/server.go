@@ -141,6 +141,7 @@ func (s *Server) machineView(m Machine) protocol.MachineView {
 		Arch:            m.Arch,
 		Version:         m.Version,
 		TerminalAllowed: m.TerminalAllowed,
+		TerminalBusy:    s.Hub.TerminalBusy(m.ID),
 		LastSeen:        m.LastSeen,
 	}
 	if st, ok := s.Hub.Get(m.ID); ok {

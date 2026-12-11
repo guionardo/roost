@@ -206,6 +206,14 @@ func (h *Hub) IsOnline(machineID string) bool {
 	return st != nil && st.Online
 }
 
+// TerminalBusy reports whether a machine already has a terminal session.
+func (h *Hub) TerminalBusy(machineID string) bool {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	_, busy := h.machineTerm[machineID]
+	return busy
+}
+
 // Send queues a frame for a connected agent. It never blocks.
 func (h *Hub) Send(machineID string, msg []byte) bool {
 	h.mu.RLock()
@@ -323,8 +331,8 @@ func (h *Hub) deliverProcesses(id string, procs []protocol.Process) {
 // StartTerminal reserves the single terminal slot for a machine.
 func (h *Hub) StartTerminal(machineID, sessionID string) (*terminal, error) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if _, ok := h.machineTerm[machineID]; ok {
+		h.mu.Unlock()
 		return nil, ErrTerminalBusy
 	}
 	t := &terminal{
@@ -335,6 +343,8 @@ func (h *Hub) StartTerminal(machineID, sessionID string) (*terminal, error) {
 	}
 	h.terminals[sessionID] = t
 	h.machineTerm[machineID] = sessionID
+	h.mu.Unlock()
+	h.notify()
 	return t, nil
 }
 
@@ -350,6 +360,7 @@ func (h *Hub) EndTerminal(sessionID string) {
 	h.mu.Unlock()
 	if t != nil {
 		t.close()
+		h.notify()
 	}
 }
 
