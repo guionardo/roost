@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.21-test`, agents `v0.0.20-test`;
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.22-test`, agents `v0.0.22-test`;
   server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
@@ -54,8 +54,10 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Agent logs are JSONL with 2 MiB × 3 rotation; the dashboard retrieves a tail
   through `get_logs` and shows a Time/Level/Message/Details table. Live files are
   present on NanoPi, guiosoft-info, and the Mac.
-- Four agents are online on `v0.0.20-test`; `mauricio` is still blocked/offline
-  by its Device Guard policy.
+- Agent update channels: stable at the root and beta under `agents/beta`, with
+  per-channel sequence files and installer flags.
+- Four agents are online on `v0.0.22-test`; `mauricio` is online on
+  `v0.0.20-test`. Windows code signing remains an open policy issue.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -203,7 +205,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 
 ### P2 — product and performance
 
-- [-] Agent update channels (stable/beta)
+- [x] Agent update channels: stable (`manifest.json`) and beta
+  (`beta/manifest.json` + `/download/agent/beta/...`) with per-channel sequence
+  files and installer `--channel`/`-Channel` support
 - [x] Update replay/rollback protection: dual-signed monotonic sequence and a
   persisted high-water mark; old manifests rejected (ADR-0019)
 - [x] Agent event log: JSONL start/stop, update, command, terminal, and error
@@ -236,7 +240,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   pages, dashboard search and **Load more**
 - [x] Server-triggered `check_update` with per-machine and bulk dashboard actions;
   `update_status` acknowledgments in `v0.0.17-test`
-- [-] Improve process CPU sampling accuracy (current 200 ms two-sample window)
+- [x] Improve process CPU sampling accuracy: 500 ms two-sample window
 - [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
 - [-] Multi-user accounts and roles (single admin today; any authenticated user can control any machine)

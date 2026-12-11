@@ -14,6 +14,9 @@ retrying the blocked executable, which is why the task appears to be running.
 task cleanup are handled by the installer. The remaining blocker is Windows
 policy refusing the unsigned agent binary.
 
+Current state: `mauricio` is online on `v0.0.20-test`, but unsigned future
+binaries may still be blocked. Code signing and the policy exception remain open.
+
 ## Root cause
 
 `roost-agent_windows_amd64.exe` has the Ed25519 update-manifest signature, but no

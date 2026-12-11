@@ -31,8 +31,8 @@ on-demand collector: it samples CPU twice and reads per-process metadata.
 - The agent fetches name and user for every process before filtering, rather
   than only for the survivors. This increases the cost of a process request,
   which remains on demand.
-- The CPU sample is still the existing ~200 ms two-sample window; search and
-  paging do not improve CPU accuracy.
+- The CPU sample uses a 500 ms two-sample window; search and paging do not
+  otherwise improve CPU accuracy.
 - Agents before `v0.0.12` ignore query/offset and return their top page; the
   dashboard should be rolled out with the agent update.
 - No server-side process cache or index; the server remains stateless.

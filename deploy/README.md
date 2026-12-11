@@ -79,6 +79,23 @@ The GitHub release is the manual download path for server and agent binaries;
 the server-hosted `/download/...` endpoints remain the agent install and
 self-update path.
 
+### Update channels
+
+The default channel is `stable`. A beta directory is optional and separate:
+
+```bash
+make release DIST=dist-beta VERSION=v0.1.0-beta.1 \
+  SIGNING_KEY=~/.roost/agent-signing.key
+# copy dist-beta/* into the server's agents/beta/
+```
+
+Agents fetch `manifest.json` and `/download/agent/...` on stable, or
+`beta/manifest.json` and `/download/agent/beta/...` on beta. Install a beta
+agent with `--channel beta` (Linux/macOS) or `-Channel beta` (Windows), or run
+the agent with `-update-channel beta`. Each channel maintains its own sequence
+high-water mark. The tag workflow builds the stable release; beta builds are
+operator-published into the beta directory.
+
 ## Server-hosted installers
 
 The server serves these from `-agents-dir` (default `agents`):

@@ -48,7 +48,8 @@ older version" from "an attacker replayed an old manifest".
   they can still update to the first sequence-aware release.
 - The legacy signature remains necessary until all supported agents verify
   sequence signatures; it can be removed in a later major release.
-- A single stream means switching channels cannot use independent sequences yet.
+- Each update channel has an independent sequence high-water file, so switching
+  channels does not compare their sequence values.
 
 ## Alternatives considered
 

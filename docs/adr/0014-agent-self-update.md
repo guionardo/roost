@@ -34,6 +34,10 @@ release does not scale. The server already distributes agent binaries
   `agent-run.cmd` loops on exit code 1 and starts the new binary itself; the
   scheduled task restart policy is a backup. A `.old` file is removed on the
   next start.
+- **Channels:** the agent selects `-update-channel stable|beta`. Stable fetches
+  `manifest.json` and `/download/agent/...`; beta fetches
+  `beta/manifest.json` and `/download/agent/beta/...`. Each channel has its own
+  sequence high-water mark and assets live under `agents/beta`.
 
 ## Consequences
 
@@ -57,7 +61,9 @@ release does not scale. The server already distributes agent binaries
   the operator's private key (ADR-0016). The binary SHA-256 is still verified.
 - Any version difference triggers an update, including a downgrade. Rollback
   now requires a new signed manifest with a higher sequence; replaying an older
-  manifest is rejected (ADR-0019). Update channels are deferred.
+  manifest is rejected (ADR-0019).
+- A beta agent never sees stable releases and vice versa; promoting a beta build
+  to stable is a separate signed release into the stable directory.
 
 ## Alternatives considered
 
