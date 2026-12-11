@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
+- Updated: 2026-12-10; replay protection added by ADR-0019
 
 ## Context
 

@@ -75,8 +75,20 @@ Agents check `manifest.json` at startup and every 6 hours. The manifest signatur
 is verified before the version is considered, then the binary SHA-256; a version
 change triggers a replace and restart (`-no-update` disables it). To publish an
 update, copy the new agent binaries and **signed** manifest into the agents
-directory; the server picks them up without a restart. Republishing an older
-signed manifest rolls agents back (no channel or replay protection yet).
+directory; the server picks them up without a restart.
+
+The manifest also carries a signed monotonic sequence. Agents `v0.0.19+` persist
+the highest applied sequence and reject an older manifest, so replaying a
+previously signed release is blocked. Roll back intentionally by building a new
+manifest with a higher sequence:
+
+```bash
+make release VERSION=v0.0.18-test SIGNING_KEY=~/.roost/agent-signing.key \
+  SEQUENCE=1796950000000000000
+```
+
+Republishing the old manifest unchanged is rejected as a replay. Stable/beta
+channels are not implemented yet.
 
 On Windows the agent renames the running `.exe`, swaps in the new binary, and
 exits with status 1. The installer-generated `agent-run.cmd` loops on exit code

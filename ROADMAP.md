@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.18-test`, agents `v0.0.17-test`;
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.19-test`, agents `v0.0.19-test`;
   server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
@@ -44,13 +44,15 @@ Snapshot of the operator's test deployment (2026-12-10):
   `failed`); the server returns that status to the dashboard.
 - Dashboard live updates use an authenticated `/api/ws` refresh signal with a
   15-second polling fallback.
-- Agent manifests are Ed25519-signed; the v0.0.14 agent verified and applied the
-  v0.0.17 update (ADR-0016).
+- Agent manifests are Ed25519-signed; the legacy signature let v0.0.17 agents
+  update to v0.0.19 while the new sequence signature enforces replay protection.
+- Replay test: a signed manifest with sequence `1` was rejected with 502
+  (`older than last applied`); restoring the real manifest returned `up_to_date`.
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
 - Terminal occupancy is exposed as `terminal_busy`; the dashboard disables the
   action and shows **Terminal busy**, updating live when a session starts/ends.
-- All five agents are online on `v0.0.17-test`; the Windows wrapper restart loop
-  is active.
+- Four agents are online on `v0.0.19-test`; `mauricio` went offline after the
+  update trigger and needs the wrapper installer run once more.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -199,8 +201,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 ### P2 — product and performance
 
 - [-] Agent update channels (stable/beta)
-- [-] Update replay/rollback protection: signed manifest sequence and persisted
-  high-water mark; rollback requires a new higher sequence
+- [x] Update replay/rollback protection: dual-signed monotonic sequence and a
+  persisted high-water mark; old manifests rejected (ADR-0019)
 - [-] Agent event log: persist structured events such as start/stop, update
   checks/updates, commands received from the server, and errors to a local file
   with automatic size-based rotation and bounded retention. The server can ask

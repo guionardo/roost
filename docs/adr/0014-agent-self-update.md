@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-09
 - Updated: 2026-12-10; signing (ADR-0016), Windows wrapper,
-  `check_update`/`update_status`
+  `check_update`/`update_status`, replay protection (ADR-0019)
 
 ## Context
 
@@ -14,8 +14,8 @@ release does not scale. The server already distributes agent binaries
 ## Decision
 
 - The server serves `/download/agent/manifest.json` from `-agents-dir`. The
-  manifest carries the release version, a SHA-256 for each `os/arch`, and an
-  Ed25519 signature (ADR-0016).
+  manifest carries the release version, a SHA-256 for each `os/arch`, an
+  Ed25519 signature (ADR-0016), and a signed monotonic sequence (ADR-0019).
 - `make release` generates `manifest.json` alongside the agent binaries.
 - The agent checks the manifest at startup and every 6 hours. `-no-update`
   disables checks. The server can also send `check_update` over the agent
@@ -52,8 +52,9 @@ release does not scale. The server already distributes agent binaries
   version comparison until they are updated.
 - The manifest is signed; a compromised server cannot forge an update without
   the operator's private key (ADR-0016). The binary SHA-256 is still verified.
-- Any version difference triggers an update, including a downgrade. Rollback is
-  a republish of an older signed manifest; update channels are deferred.
+- Any version difference triggers an update, including a downgrade. Rollback
+  now requires a new signed manifest with a higher sequence; replaying an older
+  manifest is rejected (ADR-0019). Update channels are deferred.
 
 ## Alternatives considered
 

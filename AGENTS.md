@@ -147,6 +147,8 @@ Obscura renders xterm but does not deliver live PTY output.
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json`; the manifest is
   Ed25519-signed and the binary SHA-256 is verified (ADR-0014, ADR-0016).
+  A separately signed monotonic sequence is persisted by the agent and rejects
+  replayed/older manifests (ADR-0019).
   The server can send `check_update`; `v0.0.17+` agents reply with
   `update_status` (`up_to_date`/`updating`/`failed`), and the dashboard has
   per-machine and bulk update-check buttons.
@@ -194,11 +196,13 @@ Obscura renders xterm but does not deliver live PTY output.
 | [0016](./docs/adr/0016-signed-agent-manifests.md) | Ed25519-signed agent manifests | Accepted |
 | [0017](./docs/adr/0017-process-search-pagination.md) | Agent-side process search and pagination | Accepted |
 | [0018](./docs/adr/0018-agent-file-transfer.md) | Agent file transfer (design constraints) | Proposed |
+| [0019](./docs/adr/0019-update-replay-protection.md) | Signed sequence update replay protection | Accepted |
 
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.18-test`, agents `v0.0.17-test`); see `ROADMAP.md`.
+  (server `v0.0.19-test`, agents `v0.0.19-test`; `mauricio` needs one wrapper
+  installer run after its update); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
@@ -209,7 +213,8 @@ Obscura renders xterm but does not deliver live PTY output.
   process search/pagination in `v0.0.12-test`; server-triggered update checks in
   `v0.0.14-test`; update-status acknowledgments in `v0.0.17-test`; live
   dashboard refresh in `v0.0.15-test`; terminal-busy state in `v0.0.18-test`;
-  `/metrics`, `/api/server`, and the dashboard show server runtime and every
-  mounted filesystem's used/free/total bytes.
+  update replay protection in `v0.0.19-test`; `/metrics`, `/api/server`, and the
+  dashboard show server runtime and every mounted filesystem's used/free/total
+  bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.
