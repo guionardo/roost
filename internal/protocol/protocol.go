@@ -87,15 +87,29 @@ type AgentAsset struct {
 }
 
 type AgentManifest struct {
-	Version   string                `json:"version"`
-	Assets    map[string]AgentAsset `json:"assets"`
-	Signature string                `json:"signature,omitempty"`
+	Version           string                `json:"version"`
+	Sequence          int64                 `json:"sequence,omitempty"`
+	Assets            map[string]AgentAsset `json:"assets"`
+	Signature         string                `json:"signature,omitempty"`
+	SequenceSignature string                `json:"sequence_signature,omitempty"`
 }
 
-// SignedBytes returns the canonical payload covered by Signature.
+// SignedBytes returns the legacy payload (version + assets) covered by
+// Signature. It deliberately excludes Sequence so agents predating sequence
+// replay protection can still verify updates.
 func (m AgentManifest) SignedBytes() ([]byte, error) {
 	m.Signature = ""
+	m.SequenceSignature = ""
+	m.Sequence = 0
 	return json.Marshal(m)
+}
+
+// SequenceBytes is the canonical payload covered by SequenceSignature.
+func (m AgentManifest) SequenceBytes() ([]byte, error) {
+	return json.Marshal(struct {
+		Version  string `json:"version"`
+		Sequence int64  `json:"sequence"`
+	}{m.Version, m.Sequence})
 }
 
 // MachineView is a machine as shown to the dashboard: stored identity plus live

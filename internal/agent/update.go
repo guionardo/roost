@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -97,6 +98,35 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	if manifest.Version == "" {
 		return a.updateFailed(id, "", errors.New("empty manifest version"))
 	}
+	if manifest.Sequence <= 0 {
+		return a.updateFailed(id, manifest.Version, errors.New("manifest sequence is missing"))
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return a.updateFailed(id, manifest.Version, err)
+	}
+	statePath := filepath.Join(filepath.Dir(exe), "agent-update.seq")
+	stored, err := readUpdateSequence(statePath)
+	if err != nil {
+		return a.updateFailed(id, manifest.Version, fmt.Errorf("read update sequence: %w", err))
+	}
+	action, err := updateAction(manifest.Sequence, stored, manifest.Version, a.cfg.Version)
+	if err != nil {
+		return a.updateFailed(id, manifest.Version, err)
+	}
+	if action == "up_to_date" {
+		a.sendUpdateStatus(id, protocol.UpdateStatus{
+			Status:  "up_to_date",
+			Current: a.cfg.Version,
+			Target:  manifest.Version,
+		})
+		return nil
+	}
+	if manifest.Sequence > stored {
+		if err := writeUpdateSequence(statePath, manifest.Sequence); err != nil {
+			return a.updateFailed(id, manifest.Version, fmt.Errorf("persist update sequence: %w", err))
+		}
+	}
 	if manifest.Version == a.cfg.Version {
 		a.sendUpdateStatus(id, protocol.UpdateStatus{
 			Status:  "up_to_date",
@@ -116,10 +146,6 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	if !ok {
 		return a.updateFailed(id, manifest.Version, fmt.Errorf("no agent asset for %s", key))
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return a.updateFailed(id, manifest.Version, err)
-	}
 	tmp, err := downloadAsset(ctx, client, base, key, asset, exe)
 	if err != nil {
 		return a.updateFailed(id, manifest.Version, err)
@@ -132,6 +158,33 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	return nil
 }
 
+func readUpdateSequence(path string) (int64, error) {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	seq, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	if err != nil {
+		return 0, fmt.Errorf("invalid sequence file: %w", err)
+	}
+	return seq, nil
+}
+
+func writeUpdateSequence(path string, seq int64) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strconv.FormatInt(seq, 10)), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
 func (a *Agent) updateFailed(id, target string, err error) error {
 	a.sendUpdateStatus(id, protocol.UpdateStatus{
 		Status:  "failed",
@@ -140,6 +193,19 @@ func (a *Agent) updateFailed(id, target string, err error) error {
 		Error:   err.Error(),
 	})
 	return err
+}
+
+func updateAction(sequence, stored int64, manifestVersion, currentVersion string) (string, error) {
+	switch {
+	case sequence <= 0:
+		return "", errors.New("manifest sequence is missing")
+	case sequence < stored:
+		return "", fmt.Errorf("manifest sequence %d is older than last applied %d", sequence, stored)
+	case sequence == stored && manifestVersion == currentVersion:
+		return "up_to_date", nil
+	default:
+		return "update", nil
+	}
 }
 
 func fetchManifest(ctx context.Context, client *http.Client, base string) (protocol.AgentManifest, error) {
@@ -181,6 +247,20 @@ func verifyManifest(manifest protocol.AgentManifest) error {
 	}
 	if !ed25519.Verify(ed25519.PublicKey(key), payload, signature) {
 		return errors.New("agent manifest signature is invalid")
+	}
+	if manifest.Sequence <= 0 {
+		return errors.New("agent manifest sequence is missing")
+	}
+	sequenceSignature, err := base64.StdEncoding.DecodeString(manifest.SequenceSignature)
+	if err != nil || len(sequenceSignature) != ed25519.SignatureSize {
+		return errors.New("agent manifest sequence is not signed")
+	}
+	sequencePayload, err := manifest.SequenceBytes()
+	if err != nil {
+		return err
+	}
+	if !ed25519.Verify(ed25519.PublicKey(key), sequencePayload, sequenceSignature) {
+		return errors.New("agent manifest sequence signature is invalid")
 	}
 	return nil
 }

@@ -1,9 +1,13 @@
 package agent
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/guionardo/roost/internal/protocol"
@@ -57,6 +61,55 @@ func TestTriggerUpdateCheck(t *testing.T) {
 	}
 }
 
+func TestUpdateSequenceState(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent-update.seq")
+	if got, err := readUpdateSequence(path); err != nil || got != 0 {
+		t.Fatalf("missing sequence = %d, %v", got, err)
+	}
+	if err := writeUpdateSequence(path, 42); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if got, err := readUpdateSequence(path); err != nil || got != 42 {
+		t.Fatalf("sequence = %d, %v", got, err)
+	}
+	if err := os.WriteFile(path, []byte("bad"), 0o600); err != nil {
+		t.Fatalf("corrupt: %v", err)
+	}
+	if _, err := readUpdateSequence(path); err == nil {
+		t.Fatal("corrupt sequence should error")
+	}
+}
+
+func TestUpdateAction(t *testing.T) {
+	cases := []struct {
+		name      string
+		sequence  int64
+		stored    int64
+		manifest  string
+		current   string
+		want      string
+		wantError bool
+	}{
+		{"missing", 0, 0, "v1", "v1", "", true},
+		{"older", 5, 6, "v1", "v2", "", true},
+		{"same current", 6, 6, "v1", "v1", "up_to_date", false},
+		{"retry same sequence", 6, 6, "v1", "v2", "update", false},
+		{"newer current", 7, 6, "v1", "v1", "update", false},
+		{"newer version", 7, 6, "v2", "v1", "update", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := updateAction(tc.sequence, tc.stored, tc.manifest, tc.current)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("err = %v, wantError %v", err, tc.wantError)
+			}
+			if got != tc.want {
+				t.Fatalf("action = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestVerifyManifest(t *testing.T) {
 	pub, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -67,14 +120,20 @@ func TestVerifyManifest(t *testing.T) {
 	t.Cleanup(func() { UpdatePublicKey = old })
 
 	manifest := protocol.AgentManifest{
-		Version: "v1",
-		Assets:  map[string]protocol.AgentAsset{"linux/amd64": {File: "agent", SHA256: "abc"}},
+		Version:  "v1",
+		Sequence: 123,
+		Assets:   map[string]protocol.AgentAsset{"linux/amd64": {File: "agent", SHA256: "abc"}},
 	}
 	payload, err := manifest.SignedBytes()
 	if err != nil {
 		t.Fatalf("SignedBytes: %v", err)
 	}
+	sequencePayload, err := manifest.SequenceBytes()
+	if err != nil {
+		t.Fatalf("SequenceBytes: %v", err)
+	}
 	manifest.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, payload))
+	manifest.SequenceSignature = base64.StdEncoding.EncodeToString(ed25519.Sign(priv, sequencePayload))
 	if err := verifyManifest(manifest); err != nil {
 		t.Fatalf("valid manifest rejected: %v", err)
 	}
@@ -85,9 +144,46 @@ func TestVerifyManifest(t *testing.T) {
 		t.Fatal("tampered manifest accepted")
 	}
 
+	tamperedSequence := manifest
+	tamperedSequence.Sequence = 124
+	if err := verifyManifest(tamperedSequence); err == nil {
+		t.Fatal("tampered sequence accepted")
+	}
+
 	unsigned := manifest
 	unsigned.Signature = ""
 	if err := verifyManifest(unsigned); err == nil {
 		t.Fatal("unsigned manifest accepted")
+	}
+}
+
+func TestLegacyManifestPayloadCompatibility(t *testing.T) {
+	legacy := protocol.AgentManifest{
+		Version: "v1",
+		Assets:  map[string]protocol.AgentAsset{"linux/amd64": {File: "agent", SHA256: "abc"}},
+	}
+	withSequence := legacy
+	withSequence.Sequence = 123
+	withSequence.SequenceSignature = "ignored"
+	a, err := legacy.SignedBytes()
+	if err != nil {
+		t.Fatalf("legacy SignedBytes: %v", err)
+	}
+	b, err := withSequence.SignedBytes()
+	if err != nil {
+		t.Fatalf("sequence SignedBytes: %v", err)
+	}
+	if !bytes.Equal(a, b) {
+		t.Fatalf("legacy payload changed:\n%s\n%s", a, b)
+	}
+	oldPayload, err := json.Marshal(struct {
+		Version string                         `json:"version"`
+		Assets  map[string]protocol.AgentAsset `json:"assets"`
+	}{legacy.Version, legacy.Assets})
+	if err != nil {
+		t.Fatalf("legacy struct: %v", err)
+	}
+	if !bytes.Equal(a, oldPayload) {
+		t.Fatalf("old agent payload mismatch:\n%s\n%s", a, oldPayload)
 	}
 }

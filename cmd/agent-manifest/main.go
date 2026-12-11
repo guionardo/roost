@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/guionardo/roost/internal/protocol"
 )
@@ -35,6 +36,7 @@ func main() {
 	out := flag.String("out", "dist/manifest.json", "output manifest path")
 	signingKey := flag.String("signing-key", "", "Ed25519 private key file (base64, 64 bytes)")
 	genKey := flag.String("gen-key", "", "generate an Ed25519 key pair at this path and print the public key")
+	sequence := flag.Int64("sequence", 0, "monotonic manifest sequence (default UnixNano)")
 	flag.Parse()
 
 	if *genKey != "" {
@@ -51,6 +53,9 @@ func main() {
 		}
 		fmt.Println(base64.StdEncoding.EncodeToString(pub))
 		return
+	}
+	if *sequence == 0 {
+		*sequence = time.Now().UnixNano()
 	}
 
 	var key ed25519.PrivateKey
@@ -71,8 +76,9 @@ func main() {
 		fatal("read dir: %v", err)
 	}
 	manifest := protocol.AgentManifest{
-		Version: *version,
-		Assets:  map[string]protocol.AgentAsset{},
+		Version:  *version,
+		Sequence: *sequence,
+		Assets:   map[string]protocol.AgentAsset{},
 	}
 	for _, entry := range entries {
 		if entry.IsDir() {
@@ -101,6 +107,11 @@ func main() {
 			fatal("marshal signed payload: %v", err)
 		}
 		manifest.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, payload))
+		sequencePayload, err := manifest.SequenceBytes()
+		if err != nil {
+			fatal("marshal sequence payload: %v", err)
+		}
+		manifest.SequenceSignature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, sequencePayload))
 	}
 	body, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {
@@ -113,7 +124,7 @@ func main() {
 	if manifest.Signature != "" {
 		signed = "signed"
 	}
-	fmt.Printf("wrote %s with %d assets (version %s, %s)\n", *out, len(manifest.Assets), *version, signed)
+	fmt.Printf("wrote %s with %d assets (version %s, sequence %d, %s)\n", *out, len(manifest.Assets), *version, manifest.Sequence, signed)
 }
 
 func fatal(format string, args ...any) {

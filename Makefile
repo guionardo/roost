@@ -3,6 +3,8 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 DIST ?= dist
 SIGNING_KEY ?=
 SIGN_FLAG := $(if $(SIGNING_KEY),-signing-key "$(SIGNING_KEY)",)
+SEQUENCE ?=
+SEQ_FLAG := $(if $(SEQUENCE),-sequence $(SEQUENCE),)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 XTERM_VERSION ?= 6.0.0
 FIT_VERSION ?= 0.11.0
