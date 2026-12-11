@@ -209,6 +209,10 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   the agent to send a tail/range, and the dashboard shows the logs. Redact tokens
   and other secrets. See ADR-0020.
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
+- [-] Windows code signing / Device Guard: the unsigned agent executable is
+  blocked by policy on `mauricio`; evaluate SignPath/Certum/self-signed signing
+  and the required publisher/hash policy exception. See
+  [`docs/windows-code-signing.md`](./docs/windows-code-signing.md).
 - [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
 - [x] Friendly terminal-busy state: `terminal_busy` in the machine view, disabled
   **Terminal busy** action, and live updates when sessions start/end
