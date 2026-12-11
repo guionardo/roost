@@ -2,8 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; manifest signing (ADR-0016), Windows updater, and
-  server-triggered checks
+- Updated: 2026-12-10; signing (ADR-0016), Windows wrapper,
+  `check_update`/`update_status`
 
 ## Context
 

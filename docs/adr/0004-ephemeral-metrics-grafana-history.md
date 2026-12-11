@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; server runtime gauges
+- Updated: 2026-12-10; server runtime gauges and per-filesystem storage
 
 ## Context
 
@@ -31,6 +31,10 @@ trend, but long-term storage on the server is undesirable (RAM and flash wear).
   changing the hub.
 - The listener also exposes the server's own runtime footprint: uptime,
   goroutines, RSS, Go heap allocation, and GC counters.
+- Disk metrics are **per real mounted filesystem**: device, mountpoint, fstype,
+  used, free, and total. Virtual/pseudo mounts are filtered, duplicate
+  mountpoints are removed, and the dashboard shows a storage table. The legacy
+  `disk_used`/`disk_total` fields keep the root volume for older clients.
 
 Example series:
 

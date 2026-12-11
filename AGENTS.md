@@ -191,6 +191,8 @@ Obscura renders xterm but does not deliver live PTY output.
 | [0014](./docs/adr/0014-agent-self-update.md) | Server-driven agent self-update | Accepted |
 | [0015](./docs/adr/0015-non-root-service-users.md) | Non-root service users and terminal boundary | Accepted |
 | [0016](./docs/adr/0016-signed-agent-manifests.md) | Ed25519-signed agent manifests | Accepted |
+| [0017](./docs/adr/0017-process-search-pagination.md) | Agent-side process search and pagination | Accepted |
+| [0018](./docs/adr/0018-agent-file-transfer.md) | Agent file transfer (design constraints) | Proposed |
 
 ## Current status
 

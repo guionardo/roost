@@ -207,7 +207,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   progress and allow cancel, verify checksums, cap file size, and operate with
   the agent user's permissions. Require an explicit path/allowlist policy
   (no traversal or symlink escape) and avoid staging files on the server.
-  Needs an ADR before implementation.
+  See proposed ADR-0018.
 - [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
 - [x] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics`, `/api/server`,
   and the dashboard server line
