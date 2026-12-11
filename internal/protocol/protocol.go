@@ -10,20 +10,21 @@ type Envelope struct {
 }
 
 const (
-	TypeRegister    = "register"
-	TypeHeartbeat   = "heartbeat"
-	TypeMetrics     = "metrics"
-	TypeProcesses   = "processes"
-	TypeAck         = "ack"
-	TypeError       = "error"
-	TypeGetMetrics  = "get_metrics"
-	TypeGetProcs    = "get_processes"
-	TypeCheckUpdate = "check_update"
-	TypeTermOpen    = "term_open"
-	TypeTermData    = "term_data"
-	TypeTermResize  = "term_resize"
-	TypeTermClose   = "term_close"
-	TypeTermExit    = "term_exit"
+	TypeRegister     = "register"
+	TypeHeartbeat    = "heartbeat"
+	TypeMetrics      = "metrics"
+	TypeProcesses    = "processes"
+	TypeAck          = "ack"
+	TypeError        = "error"
+	TypeGetMetrics   = "get_metrics"
+	TypeGetProcs     = "get_processes"
+	TypeCheckUpdate  = "check_update"
+	TypeUpdateStatus = "update_status"
+	TypeTermOpen     = "term_open"
+	TypeTermData     = "term_data"
+	TypeTermResize   = "term_resize"
+	TypeTermClose    = "term_close"
+	TypeTermExit     = "term_exit"
 )
 
 type Register struct {
@@ -70,6 +71,13 @@ type ProcessRequest struct {
 	Query  string `json:"query,omitempty"`
 	Offset int    `json:"offset,omitempty"`
 	Limit  int    `json:"limit,omitempty"`
+}
+
+type UpdateStatus struct {
+	Status  string `json:"status"`
+	Current string `json:"current,omitempty"`
+	Target  string `json:"target,omitempty"`
+	Error   string `json:"error,omitempty"`
 }
 
 // AgentManifest describes the agent assets the server can distribute.

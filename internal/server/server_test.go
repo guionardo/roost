@@ -256,6 +256,43 @@ func TestTerminalAllowlist(t *testing.T) {
 	}
 }
 
+func TestManifestVersionAndBulkCounts(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	store.UpdateAgent(m.ID, protocol.Register{Version: "v1"})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version":"v1"}`), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	srv := New(store)
+	srv.AgentsDir = dir
+	if got := srv.manifestVersion(); got != "v1" {
+		t.Fatalf("manifestVersion = %q", got)
+	}
+
+	rec := httptest.NewRecorder()
+	srv.handleAgentsUpdate(rec, httptest.NewRequest(http.MethodPost, "/", nil))
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("bulk status = %d", rec.Code)
+	}
+	var bulk struct {
+		Requested int `json:"requested"`
+		UpToDate  int `json:"up_to_date"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &bulk); err != nil {
+		t.Fatalf("decode bulk: %v", err)
+	}
+	if bulk.Requested != 0 || bulk.UpToDate != 1 {
+		t.Fatalf("bulk = %+v", bulk)
+	}
+}
+
 func TestServerLiveBroadcast(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {

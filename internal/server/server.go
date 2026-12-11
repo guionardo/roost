@@ -402,25 +402,71 @@ func (s *Server) handleRegenerateToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMachineUpdate(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := s.Store.Machine(id); !ok {
+	m, ok := s.Store.Machine(id)
+	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	if !s.Hub.TriggerUpdate(id) {
+	status, err := s.Hub.RequestUpdate(r.Context(), id, 5*time.Second)
+	if err != nil {
+		if errors.Is(err, ErrAgentOffline) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
+			return
+		}
+		// Older agents check the manifest but do not send update_status.
+		latest := s.manifestVersion()
+		if latest != "" && m.Version == latest {
+			writeJSON(w, http.StatusOK, map[string]string{"status": "up_to_date", "version": latest})
+			return
+		}
+		if s.Hub.TriggerUpdate(id) {
+			writeJSON(w, http.StatusAccepted, map[string]string{"status": "requested", "version": latest})
+			return
+		}
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
 		return
 	}
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "requested"})
+	switch status.Status {
+	case "up_to_date":
+		writeJSON(w, http.StatusOK, status)
+	case "updating":
+		writeJSON(w, http.StatusAccepted, status)
+	case "failed":
+		writeJSON(w, http.StatusBadGateway, status)
+	default:
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "invalid update status"})
+	}
 }
 
 func (s *Server) handleAgentsUpdate(w http.ResponseWriter, r *http.Request) {
-	requested := 0
+	latest := s.manifestVersion()
+	requested, upToDate := 0, 0
 	for _, m := range s.Store.Machines() {
+		if latest != "" && m.Version == latest {
+			upToDate++
+			continue
+		}
 		if s.Hub.TriggerUpdate(m.ID) {
 			requested++
 		}
 	}
-	writeJSON(w, http.StatusAccepted, map[string]int{"requested": requested})
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"requested":  requested,
+		"up_to_date": upToDate,
+		"version":    latest,
+	})
+}
+
+func (s *Server) manifestVersion() string {
+	b, err := os.ReadFile(filepath.Join(s.AgentsDir, "manifest.json"))
+	if err != nil {
+		return ""
+	}
+	var manifest protocol.AgentManifest
+	if json.Unmarshal(b, &manifest) != nil {
+		return ""
+	}
+	return manifest.Version
 }
 
 func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
@@ -611,6 +657,11 @@ func (s *Server) agentReader(ac *agentConn) {
 			var procs []protocol.Process
 			if protocol.Into(env, &procs) == nil {
 				s.Hub.deliverProcesses(env.ID, procs)
+			}
+		case protocol.TypeUpdateStatus:
+			var status protocol.UpdateStatus
+			if protocol.Into(env, &status) == nil {
+				s.Hub.deliverUpdateStatus(env.ID, status)
 			}
 		case protocol.TypeTermData:
 			var td protocol.TermData

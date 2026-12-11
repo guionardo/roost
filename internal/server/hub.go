@@ -17,6 +17,7 @@ import (
 var (
 	ErrAgentOffline   = errors.New("agent offline")
 	ErrProcessTimeout = errors.New("agent did not answer in time")
+	ErrUpdateTimeout  = errors.New("agent update check timed out")
 	ErrTerminalBusy   = errors.New("terminal session already open")
 )
 
@@ -67,14 +68,15 @@ func (t *terminal) close() {
 // Hub keeps the live view: who is connected and their latest sample plus a
 // short sparkline ring. Nothing here is persisted.
 type Hub struct {
-	mu          sync.RWMutex
-	agents      map[string]*agentConn
-	state       map[string]*machineState
-	pending     map[string]chan []protocol.Process
-	terminals   map[string]*terminal
-	machineTerm map[string]string
-	ringCap     int
-	onChange    func()
+	mu             sync.RWMutex
+	agents         map[string]*agentConn
+	state          map[string]*machineState
+	pending        map[string]chan []protocol.Process
+	pendingUpdates map[string]chan protocol.UpdateStatus
+	terminals      map[string]*terminal
+	machineTerm    map[string]string
+	ringCap        int
+	onChange       func()
 }
 
 func NewHub(ringCap int) *Hub {
@@ -82,12 +84,13 @@ func NewHub(ringCap int) *Hub {
 		ringCap = 120
 	}
 	return &Hub{
-		agents:      map[string]*agentConn{},
-		state:       map[string]*machineState{},
-		pending:     map[string]chan []protocol.Process{},
-		terminals:   map[string]*terminal{},
-		machineTerm: map[string]string{},
-		ringCap:     ringCap,
+		agents:         map[string]*agentConn{},
+		state:          map[string]*machineState{},
+		pending:        map[string]chan []protocol.Process{},
+		pendingUpdates: map[string]chan protocol.UpdateStatus{},
+		terminals:      map[string]*terminal{},
+		machineTerm:    map[string]string{},
+		ringCap:        ringCap,
 	}
 }
 
@@ -234,6 +237,47 @@ func (h *Hub) Disconnect(machineID string) {
 // TriggerUpdate asks a connected agent to check the manifest immediately.
 func (h *Hub) TriggerUpdate(machineID string) bool {
 	return h.Send(machineID, protocol.Marshal(protocol.TypeCheckUpdate, "", struct{}{}))
+}
+
+// RequestUpdate asks an agent to check and waits for its correlated status.
+func (h *Hub) RequestUpdate(ctx context.Context, machineID string, ttl time.Duration) (protocol.UpdateStatus, error) {
+	id := newRequestID()
+	ch := make(chan protocol.UpdateStatus, 1)
+	h.mu.Lock()
+	h.pendingUpdates[id] = ch
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.pendingUpdates, id)
+		h.mu.Unlock()
+	}()
+
+	if !h.Send(machineID, protocol.Marshal(protocol.TypeCheckUpdate, id, struct{}{})) {
+		return protocol.UpdateStatus{}, ErrAgentOffline
+	}
+	timer := time.NewTimer(ttl)
+	defer timer.Stop()
+	select {
+	case status := <-ch:
+		return status, nil
+	case <-ctx.Done():
+		return protocol.UpdateStatus{}, ctx.Err()
+	case <-timer.C:
+		return protocol.UpdateStatus{}, ErrUpdateTimeout
+	}
+}
+
+func (h *Hub) deliverUpdateStatus(id string, status protocol.UpdateStatus) {
+	h.mu.Lock()
+	ch := h.pendingUpdates[id]
+	delete(h.pendingUpdates, id)
+	h.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- status:
+		default:
+		}
+	}
 }
 
 // RequestProcesses asks an agent for its process list and waits for the

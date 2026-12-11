@@ -833,8 +833,14 @@ async function removeMachine(id) {
 
 async function checkAgentUpdate(id) {
   try {
-    await api.checkUpdate(id);
-    alert("Update check requested. The agent will report a new version after it updates.");
+    const result = await api.checkUpdate(id);
+    if (result.status === "up_to_date") {
+      alert(`Agent is already on the latest version (${result.current || result.version}).`);
+    } else if (result.status === "updating") {
+      alert(`Agent is updating from ${result.current} to ${result.target}.`);
+    } else {
+      alert("Update check requested. The agent will report a new version after it updates.");
+    }
   } catch (error) {
     alert(error.message);
   }
@@ -843,7 +849,14 @@ async function checkAgentUpdate(id) {
 async function checkAllAgentUpdates() {
   try {
     const result = await api.checkAllUpdates();
-    alert(`Update check requested for ${result.requested} online agent(s).`);
+    if (result.requested === 0 && result.up_to_date > 0) {
+      alert(`All ${result.up_to_date} agent(s) are already on the latest version (${result.version}).`);
+    } else {
+      alert(
+        `${result.requested} update check(s) requested; ${result.up_to_date} already up to date` +
+          (result.version ? ` (${result.version}).` : "."),
+      );
+    }
   } catch (error) {
     alert(error.message);
   }

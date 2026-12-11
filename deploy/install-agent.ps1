@@ -35,7 +35,12 @@ $runner = Join-Path $agentDir "agent-run.cmd"
 $cmd = @"
 @echo off
 set /p TOKEN=<"$tokenFile"
+:run
 "$exe" -server "$Server" -token "%TOKEN%" -heartbeat 10s -metrics 30s
+if errorlevel 1 (
+  ping -n 4 127.0.0.1 >nul
+  goto run
+)
 "@
 Set-Content -Path $runner -Value $cmd -Encoding ASCII
 

@@ -61,6 +61,35 @@ func TestTriggerUpdate(t *testing.T) {
 	}
 }
 
+func TestRequestUpdate(t *testing.T) {
+	h := NewHub(4)
+	ac := &agentConn{send: make(chan []byte, 1), done: make(chan struct{})}
+	h.mu.Lock()
+	h.agents["m1"] = ac
+	h.mu.Unlock()
+	go func() {
+		msg := <-ac.send
+		env, err := protocol.Decode(msg)
+		if err == nil {
+			h.deliverUpdateStatus(env.ID, protocol.UpdateStatus{
+				Status:  "up_to_date",
+				Current: "v1",
+				Target:  "v1",
+			})
+		}
+	}()
+	status, err := h.RequestUpdate(t.Context(), "m1", time.Second)
+	if err != nil {
+		t.Fatalf("RequestUpdate: %v", err)
+	}
+	if status.Status != "up_to_date" || status.Current != "v1" {
+		t.Fatalf("status = %+v", status)
+	}
+	if _, err := h.RequestUpdate(t.Context(), "missing", time.Second); !errors.Is(err, ErrAgentOffline) {
+		t.Fatalf("missing err = %v", err)
+	}
+}
+
 func TestHubTerminalSession(t *testing.T) {
 	h := NewHub(4)
 	term, err := h.StartTerminal("m1", "s1")

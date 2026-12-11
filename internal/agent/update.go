@@ -32,7 +32,7 @@ func (a *Agent) updateLoop(ctx context.Context) {
 		slog.Info("agent self-update is not supported on this platform")
 		return
 	}
-	a.checkUpdateLogged(ctx)
+	a.checkUpdateLogged(ctx, "")
 	ticker := time.NewTicker(updateInterval)
 	defer ticker.Stop()
 	for {
@@ -40,64 +40,106 @@ func (a *Agent) updateLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			a.checkUpdateLogged(ctx)
-		case <-a.updateTrigger:
-			a.checkUpdateLogged(ctx)
+			a.checkUpdateLogged(ctx, "")
+		case id := <-a.updateTrigger:
+			a.checkUpdateLogged(ctx, id)
 		}
 	}
 }
 
-func (a *Agent) checkUpdateLogged(ctx context.Context) {
-	if err := a.checkUpdate(ctx); err != nil {
+func (a *Agent) checkUpdateLogged(ctx context.Context, id string) {
+	if err := a.checkUpdate(ctx, id); err != nil {
 		slog.Warn("agent update check failed", "err", err)
 	}
 }
 
 // triggerUpdateCheck asks the update loop to check now. It does not block and
 // coalesces bursts into one pending check.
-func (a *Agent) triggerUpdateCheck() {
+func (a *Agent) triggerUpdateCheck(id string) {
 	if a.cfg.DisableUpdate || !canSelfUpdate() {
 		return
 	}
 	slog.Info("update check requested by server")
 	select {
-	case a.updateTrigger <- struct{}{}:
+	case a.updateTrigger <- id:
 	default:
 	}
 }
 
-func (a *Agent) checkUpdate(ctx context.Context) error {
+func (a *Agent) setStatusWriter(fn func(typ, id string, v any) error) {
+	a.statusMu.Lock()
+	a.statusWrite = fn
+	a.statusMu.Unlock()
+}
+
+func (a *Agent) sendUpdateStatus(id string, status protocol.UpdateStatus) {
+	if id == "" {
+		return
+	}
+	a.statusMu.Lock()
+	write := a.statusWrite
+	a.statusMu.Unlock()
+	if write != nil {
+		_ = write(protocol.TypeUpdateStatus, id, status)
+	}
+}
+
+func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	base, err := httpBase(a.cfg.ServerURL)
 	if err != nil {
-		return err
+		return a.updateFailed(id, "", err)
 	}
 	client := &http.Client{Timeout: 30 * time.Second}
 	manifest, err := fetchManifest(ctx, client, base)
 	if err != nil {
-		return err
+		return a.updateFailed(id, "", err)
 	}
-	if manifest.Version == "" || manifest.Version == a.cfg.Version {
+	if manifest.Version == "" {
+		return a.updateFailed(id, "", errors.New("empty manifest version"))
+	}
+	if manifest.Version == a.cfg.Version {
+		a.sendUpdateStatus(id, protocol.UpdateStatus{
+			Status:  "up_to_date",
+			Current: a.cfg.Version,
+			Target:  manifest.Version,
+		})
 		return nil
 	}
+
+	a.sendUpdateStatus(id, protocol.UpdateStatus{
+		Status:  "updating",
+		Current: a.cfg.Version,
+		Target:  manifest.Version,
+	})
 	key := updateKey()
 	asset, ok := manifest.Assets[key]
 	if !ok {
-		return fmt.Errorf("no agent asset for %s", key)
+		return a.updateFailed(id, manifest.Version, fmt.Errorf("no agent asset for %s", key))
 	}
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return a.updateFailed(id, manifest.Version, err)
 	}
 	tmp, err := downloadAsset(ctx, client, base, key, asset, exe)
 	if err != nil {
-		return err
+		return a.updateFailed(id, manifest.Version, err)
 	}
 	slog.Info("agent updating", "from", a.cfg.Version, "to", manifest.Version)
 	if err := replaceExecutable(exe, tmp); err != nil {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("replace executable: %w", err)
+		return a.updateFailed(id, manifest.Version, fmt.Errorf("replace executable: %w", err))
 	}
 	return nil
+}
+
+func (a *Agent) updateFailed(id, target string, err error) error {
+	a.sendUpdateStatus(id, protocol.UpdateStatus{
+		Status:  "failed",
+		Current: a.cfg.Version,
+		Target:  target,
+		Error:   err.Error(),
+	})
+	return err
 }
 
 func fetchManifest(ctx context.Context, client *http.Client, base string) (protocol.AgentManifest, error) {

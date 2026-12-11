@@ -31,7 +31,9 @@ type Agent struct {
 	cfg           Config
 	hardware      string
 	dialer        websocket.Dialer
-	updateTrigger chan struct{}
+	updateTrigger chan string
+	statusMu      sync.Mutex
+	statusWrite   func(typ, id string, v any) error
 }
 
 func New(cfg Config) *Agent {
@@ -48,7 +50,7 @@ func New(cfg Config) *Agent {
 		cfg:           cfg,
 		hardware:      hardwareID(),
 		dialer:        websocket.Dialer{HandshakeTimeout: 10 * time.Second},
-		updateTrigger: make(chan struct{}, 1),
+		updateTrigger: make(chan string, 1),
 	}
 }
 
@@ -108,6 +110,8 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		return conn.WriteMessage(websocket.TextMessage, protocol.Marshal(typ, id, v))
 	}
+	a.setStatusWriter(write)
+	defer a.setStatusWriter(nil)
 	terms := newTermManager(write)
 	defer terms.CloseAll()
 
@@ -139,7 +143,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 			}
 			switch env.Type {
 			case protocol.TypeCheckUpdate:
-				a.triggerUpdateCheck()
+				a.triggerUpdateCheck(env.ID)
 			case protocol.TypeGetProcs:
 				var req protocol.ProcessRequest
 				_ = protocol.Into(env, &req)

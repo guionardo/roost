@@ -46,9 +46,12 @@ func TestUpdateKeyFor(t *testing.T) {
 
 func TestTriggerUpdateCheck(t *testing.T) {
 	a := New(Config{})
-	a.triggerUpdateCheck()
+	a.triggerUpdateCheck("req1")
 	select {
-	case <-a.updateTrigger:
+	case id := <-a.updateTrigger:
+		if id != "req1" {
+			t.Fatalf("id = %q", id)
+		}
 	default:
 		t.Fatal("update check was not queued")
 	}
