@@ -12,8 +12,10 @@ if ($Token -notmatch '^[A-Za-z0-9_-]+$') { throw "invalid machine token" }
 
 $root = "C:\ProgramData\Roost"
 $agentDir = Join-Path $root "agent"
+$logDir = Join-Path $root "logs"
+$logFile = Join-Path $logDir "agent.log"
 $taskName = "RoostAgent"
-New-Item -ItemType Directory -Force -Path $agentDir | Out-Null
+New-Item -ItemType Directory -Force -Path $agentDir, $logDir | Out-Null
 
 # Clear a stale running task before replacing the executable; Task Scheduler can
 # otherwise refuse with 0x800710E0.
@@ -37,6 +39,7 @@ if ($Binary -ne "") {
 
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 icacls $agentDir /grant "$($user):(OI)(CI)M" | Out-Null
+icacls $logDir /grant "$($user):(OI)(CI)M" | Out-Null
 
 $tokenFile = Join-Path $root "agent-token"
 Set-Content -Path $tokenFile -Value $Token -NoNewline
@@ -47,7 +50,7 @@ $cmd = @"
 @echo off
 set /p TOKEN=<"$tokenFile"
 :run
-"$exe" -server "$Server" -token "%TOKEN%" -heartbeat 10s -metrics 30s
+"$exe" -server "$Server" -token "%TOKEN%" -heartbeat 10s -metrics 30s -log-file "$logFile"
 if errorlevel 1 (
   ping -n 4 127.0.0.1 >nul
   goto run

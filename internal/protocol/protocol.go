@@ -20,6 +20,8 @@ const (
 	TypeGetProcs     = "get_processes"
 	TypeCheckUpdate  = "check_update"
 	TypeUpdateStatus = "update_status"
+	TypeGetLogs      = "get_logs"
+	TypeLogs         = "logs"
 	TypeTermOpen     = "term_open"
 	TypeTermData     = "term_data"
 	TypeTermResize   = "term_resize"
@@ -78,6 +80,17 @@ type UpdateStatus struct {
 	Current string `json:"current,omitempty"`
 	Target  string `json:"target,omitempty"`
 	Error   string `json:"error,omitempty"`
+}
+
+type LogRequest struct {
+	MaxBytes int `json:"max_bytes,omitempty"`
+}
+
+type LogChunk struct {
+	Content   string `json:"content"`
+	Truncated bool   `json:"truncated"`
+	Size      int64  `json:"size"`
+	Error     string `json:"error,omitempty"`
 }
 
 // AgentManifest describes the agent assets the server can distribute.

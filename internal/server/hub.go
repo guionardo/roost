@@ -18,6 +18,7 @@ var (
 	ErrAgentOffline   = errors.New("agent offline")
 	ErrProcessTimeout = errors.New("agent did not answer in time")
 	ErrUpdateTimeout  = errors.New("agent update check timed out")
+	ErrLogTimeout     = errors.New("agent log request timed out")
 	ErrTerminalBusy   = errors.New("terminal session already open")
 )
 
@@ -73,6 +74,7 @@ type Hub struct {
 	state          map[string]*machineState
 	pending        map[string]chan []protocol.Process
 	pendingUpdates map[string]chan protocol.UpdateStatus
+	pendingLogs    map[string]chan protocol.LogChunk
 	terminals      map[string]*terminal
 	machineTerm    map[string]string
 	ringCap        int
@@ -88,6 +90,7 @@ func NewHub(ringCap int) *Hub {
 		state:          map[string]*machineState{},
 		pending:        map[string]chan []protocol.Process{},
 		pendingUpdates: map[string]chan protocol.UpdateStatus{},
+		pendingLogs:    map[string]chan protocol.LogChunk{},
 		terminals:      map[string]*terminal{},
 		machineTerm:    map[string]string{},
 		ringCap:        ringCap,
@@ -325,6 +328,46 @@ func (h *Hub) deliverProcesses(id string, procs []protocol.Process) {
 	h.mu.Unlock()
 	if ch != nil {
 		ch <- procs
+	}
+}
+
+// RequestLogs asks an agent for a tail of its configured log file.
+func (h *Hub) RequestLogs(ctx context.Context, machineID string, req protocol.LogRequest, ttl time.Duration) (protocol.LogChunk, error) {
+	id := newRequestID()
+	ch := make(chan protocol.LogChunk, 1)
+	h.mu.Lock()
+	h.pendingLogs[id] = ch
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		delete(h.pendingLogs, id)
+		h.mu.Unlock()
+	}()
+	if !h.Send(machineID, protocol.Marshal(protocol.TypeGetLogs, id, req)) {
+		return protocol.LogChunk{}, ErrAgentOffline
+	}
+	timer := time.NewTimer(ttl)
+	defer timer.Stop()
+	select {
+	case chunk := <-ch:
+		return chunk, nil
+	case <-ctx.Done():
+		return protocol.LogChunk{}, ctx.Err()
+	case <-timer.C:
+		return protocol.LogChunk{}, ErrLogTimeout
+	}
+}
+
+func (h *Hub) deliverLogs(id string, chunk protocol.LogChunk) {
+	h.mu.Lock()
+	ch := h.pendingLogs[id]
+	delete(h.pendingLogs, id)
+	h.mu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- chunk:
+		default:
+		}
 	}
 }
 

@@ -21,6 +21,9 @@ func main() {
 	heartbeat := flag.Duration("heartbeat", 10*time.Second, "heartbeat interval")
 	metrics := flag.Duration("metrics", 30*time.Second, "metrics interval")
 	noUpdate := flag.Bool("no-update", false, "disable agent self-update")
+	logFile := flag.String("log-file", os.Getenv("ROOST_LOG_FILE"), "agent log file (default is per-OS)")
+	logMaxSize := flag.Int64("log-max-size", 2<<20, "maximum log file size in bytes")
+	logBackups := flag.Int("log-backups", 3, "number of rotated log files to keep")
 	flag.Parse()
 
 	if *token == "" {
@@ -36,13 +39,24 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	slog.Info("roost-agent starting", "version", version, "server", endpoint)
-	agent.New(agent.Config{
+	cfg := agent.Config{
 		ServerURL:     endpoint,
 		Token:         *token,
 		Heartbeat:     *heartbeat,
 		Metrics:       *metrics,
 		Version:       version,
 		DisableUpdate: *noUpdate,
-	}).Run(ctx)
+		LogFile:       *logFile,
+		LogMaxSize:    *logMaxSize,
+		LogBackups:    *logBackups,
+	}
+	if cleanup, err := agent.SetupLogging(cfg); err != nil {
+		slog.Warn("file logging disabled", "err", err)
+	} else {
+		defer cleanup()
+	}
+
+	slog.Info("roost-agent starting", "version", version, "server", endpoint)
+	agent.New(cfg).Run(ctx)
+	slog.Info("roost-agent stopped")
 }

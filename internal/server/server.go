@@ -93,6 +93,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachineGet)))
 	s.mux.Handle("PATCH /api/machines/{id}", s.Auth.Require(http.HandlerFunc(s.handleMachinePatch)))
 	s.mux.Handle("GET /api/machines/{id}/processes", s.Auth.Require(http.HandlerFunc(s.handleProcesses)))
+	s.mux.Handle("GET /api/machines/{id}/logs", s.Auth.Require(http.HandlerFunc(s.handleLogs)))
 	s.mux.Handle("POST /api/machines/{id}/token", s.Auth.Require(http.HandlerFunc(s.handleRegenerateToken)))
 	s.mux.Handle("POST /api/machines/{id}/update", s.Auth.Require(http.HandlerFunc(s.handleMachineUpdate)))
 	s.mux.Handle("POST /api/agents/update", s.Auth.Require(http.HandlerFunc(s.handleAgentsUpdate)))
@@ -247,6 +248,37 @@ func (s *Server) handleProcesses(w http.ResponseWriter, r *http.Request) {
 		procs = []protocol.Process{}
 	}
 	writeJSON(w, http.StatusOK, procs)
+}
+
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.Store.Machine(id); !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	maxBytes := queryInt(r.URL.Query().Get("max_bytes"), 64<<10)
+	if maxBytes <= 0 || maxBytes > 256<<10 {
+		maxBytes = 64 << 10
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 6*time.Second)
+	defer cancel()
+	chunk, err := s.Hub.RequestLogs(ctx, id, protocol.LogRequest{MaxBytes: maxBytes}, 5*time.Second)
+	if err != nil {
+		switch {
+		case errors.Is(err, ErrAgentOffline):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
+		case errors.Is(err, ErrLogTimeout), errors.Is(err, context.DeadlineExceeded):
+			writeJSON(w, http.StatusGatewayTimeout, map[string]string{"error": "agent timeout"})
+		default:
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "log request failed"})
+		}
+		return
+	}
+	if chunk.Error != "" {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": chunk.Error})
+		return
+	}
+	writeJSON(w, http.StatusOK, chunk)
 }
 
 // handleTerminal bridges one browser WebSocket to one agent PTY session.
@@ -663,6 +695,11 @@ func (s *Server) agentReader(ac *agentConn) {
 			var status protocol.UpdateStatus
 			if protocol.Into(env, &status) == nil {
 				s.Hub.deliverUpdateStatus(env.ID, status)
+			}
+		case protocol.TypeLogs:
+			var chunk protocol.LogChunk
+			if protocol.Into(env, &chunk) == nil {
+				s.Hub.deliverLogs(env.ID, chunk)
 			}
 		case protocol.TypeTermData:
 			var td protocol.TermData

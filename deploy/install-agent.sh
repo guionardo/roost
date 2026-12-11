@@ -165,7 +165,7 @@ ReadWritePaths=/usr/local/lib/roost-agent'
 set -a
 . /etc/roost/agent.conf
 set +a
-exec /usr/local/lib/roost-agent/roost-agent -heartbeat 10s -metrics 30s
+exec /usr/local/lib/roost-agent/roost-agent -heartbeat 10s -metrics 30s -log-file "$HOME/.local/state/roost-agent/agent.log"
 EOF
   chown "$AGENT_USER":"$AGENT_GROUP" /usr/local/lib/roost-agent/agent-run.sh
   chmod 0700 /usr/local/lib/roost-agent/agent-run.sh
@@ -207,7 +207,7 @@ else
 set -a
 . "$HOME/Library/Application Support/Roost/agent.conf"
 set +a
-exec "$HOME/.local/bin/roost-agent" -heartbeat 10s -metrics 30s
+exec "$HOME/.local/bin/roost-agent" -heartbeat 10s -metrics 30s -log-file "$HOME/Library/Logs/Roost/agent.log"
 EOF
   chmod 0700 "$APP_DIR/agent-run.sh"
   cat > "$PLIST" <<EOF

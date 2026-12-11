@@ -96,6 +96,32 @@ a.row:hover { background: var(--panel-2); }
 .row > span { min-width: 0; }
 
 .processes { margin-top: 16px; }
+.logs { margin-top: 16px; }
+.log-table { max-height: 50vh; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+.log-table table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 12px; }
+.log-table th, .log-table td {
+  text-align: left;
+  padding: 7px 10px;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+.log-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.log-table .time { color: var(--muted); white-space: nowrap; }
+.log-table .level { font-weight: 600; white-space: nowrap; }
+.log-table .level-info { color: var(--muted); }
+.log-table .level-warn { color: #d29922; }
+.log-table .level-error { color: var(--danger); }
+.log-table .message { white-space: nowrap; }
+.log-table .details { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
 .process-search { width: 240px; min-width: 180px; flex: 1 1 240px; }
 .process-more { margin-top: 10px; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }

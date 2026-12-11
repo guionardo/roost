@@ -90,6 +90,31 @@ func TestRequestUpdate(t *testing.T) {
 	}
 }
 
+func TestRequestLogs(t *testing.T) {
+	h := NewHub(4)
+	ac := &agentConn{send: make(chan []byte, 1), done: make(chan struct{})}
+	h.mu.Lock()
+	h.agents["m1"] = ac
+	h.mu.Unlock()
+	go func() {
+		msg := <-ac.send
+		env, err := protocol.Decode(msg)
+		if err == nil {
+			h.deliverLogs(env.ID, protocol.LogChunk{Content: "hello\n", Size: 6})
+		}
+	}()
+	chunk, err := h.RequestLogs(t.Context(), "m1", protocol.LogRequest{MaxBytes: 100}, time.Second)
+	if err != nil {
+		t.Fatalf("RequestLogs: %v", err)
+	}
+	if chunk.Content != "hello\n" || chunk.Size != 6 {
+		t.Fatalf("chunk = %+v", chunk)
+	}
+	if _, err := h.RequestLogs(t.Context(), "missing", protocol.LogRequest{}, time.Second); !errors.Is(err, ErrAgentOffline) {
+		t.Fatalf("missing err = %v", err)
+	}
+}
+
 func TestHubTerminalSession(t *testing.T) {
 	h := NewHub(4)
 	term, err := h.StartTerminal("m1", "s1")

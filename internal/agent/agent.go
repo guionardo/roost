@@ -25,6 +25,9 @@ type Config struct {
 	Metrics       time.Duration
 	Version       string
 	DisableUpdate bool
+	LogFile       string
+	LogMaxSize    int64
+	LogBackups    int
 }
 
 type Agent struct {
@@ -143,14 +146,22 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 			}
 			switch env.Type {
 			case protocol.TypeCheckUpdate:
+				slog.Info("server command", "command", env.Type, "request_id", env.ID)
 				a.triggerUpdateCheck(env.ID)
 			case protocol.TypeGetProcs:
+				slog.Info("server command", "command", env.Type, "request_id", env.ID)
 				var req protocol.ProcessRequest
 				_ = protocol.Into(env, &req)
 				_ = write(protocol.TypeProcesses, env.ID, collectProcesses(req))
+			case protocol.TypeGetLogs:
+				slog.Info("server command", "command", env.Type, "request_id", env.ID)
+				var req protocol.LogRequest
+				_ = protocol.Into(env, &req)
+				_ = write(protocol.TypeLogs, env.ID, a.logTail(req.MaxBytes))
 			case protocol.TypeTermOpen:
 				var req protocol.TermOpen
 				if protocol.Into(env, &req) == nil {
+					slog.Info("terminal open", "session_id", env.ID, "cols", req.Cols, "rows", req.Rows)
 					terms.Open(env.ID, req.Cols, req.Rows)
 				}
 			case protocol.TypeTermData:
@@ -164,6 +175,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 					terms.Resize(env.ID, tr.Cols, tr.Rows)
 				}
 			case protocol.TypeTermClose:
+				slog.Info("terminal close", "session_id", env.ID)
 				terms.Close(env.ID)
 			}
 		}

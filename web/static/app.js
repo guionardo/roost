@@ -43,6 +43,8 @@ const api = {
     const suffix = query.toString() ? "?" + query.toString() : "";
     return request("/api/machines/" + encodeURIComponent(id) + "/processes" + suffix);
   },
+  logs: (id, maxBytes = 64 * 1024) =>
+    request("/api/machines/" + encodeURIComponent(id) + "/logs?max_bytes=" + maxBytes),
   createMachine: (name) => request("/api/machines", { method: "POST", body: JSON.stringify({ name }) }),
   deleteMachine: (id) => request("/api/machines/" + encodeURIComponent(id), { method: "DELETE" }),
   regenerateToken: (id) => request("/api/machines/" + encodeURIComponent(id) + "/token", { method: "POST" }),
@@ -622,6 +624,131 @@ async function loadProcesses(box, id, append = false) {
   }
 }
 
+let logState = { machineId: null, loading: false, error: null, chunk: null };
+
+function fmtLogTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString(undefined, {
+    year: "2-digit",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function parseLogLines(content) {
+  return (content || "")
+    .split("\n")
+    .filter((line) => line.trim())
+    .map((line) => {
+      try {
+        const entry = JSON.parse(line);
+        const details = Object.entries(entry)
+          .filter(([key]) => !["time", "level", "msg"].includes(key))
+          .map(([key, value]) => `${key}=${typeof value === "string" ? value : JSON.stringify(value)}`)
+          .join(" · ");
+        return {
+          time: entry.time || "",
+          level: String(entry.level || "INFO").toUpperCase(),
+          message: entry.msg || "",
+          details,
+        };
+      } catch {
+        return { time: "", level: "", message: line, details: "" };
+      }
+    });
+}
+
+function renderLogs(box, id) {
+  const state = logState;
+  const button = h(
+    "button",
+    { onClick: () => loadLogs(box, id), disabled: state.loading },
+    state.loading ? "Loading…" : state.chunk ? "Refresh" : "Load logs",
+  );
+  let body;
+  if (state.error) {
+    body = h("p", { class: "error" }, state.error);
+  } else if (state.loading) {
+    body = h("p", { class: "muted" }, "Reading agent log…");
+  } else if (state.chunk) {
+    const rows = parseLogLines(state.chunk.content);
+    body = h(
+      "div",
+      {},
+      rows.length
+        ? h(
+            "div",
+            { class: "log-table" },
+            h(
+              "table",
+              {},
+              h(
+                "thead",
+                {},
+                h(
+                  "tr",
+                  {},
+                  h("th", {}, "Time"),
+                  h("th", {}, "Level"),
+                  h("th", {}, "Message"),
+                  h("th", {}, "Details"),
+                ),
+              ),
+              h(
+                "tbody",
+                {},
+                ...rows.map((row) =>
+                  h(
+                    "tr",
+                    {},
+                    h("td", { class: "time" }, fmtLogTime(row.time)),
+                    h("td", { class: `level level-${row.level.toLowerCase()}` }, row.level || "—"),
+                    h("td", { class: "message" }, row.message || "—"),
+                    h("td", { class: "details" }, row.details || "—"),
+                  ),
+                ),
+              ),
+            ),
+          )
+        : h("p", { class: "muted" }, "No log entries yet."),
+      h(
+        "p",
+        { class: "muted" },
+        `${state.chunk.size ?? 0} bytes${state.chunk.truncated ? " · showing the requested tail" : ""}`,
+      ),
+    );
+  } else {
+    body = h("p", { class: "muted" }, "Fetched on demand from the agent.");
+  }
+  box.replaceChildren(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "section-head" }, h("h2", {}, "Agent log"), button),
+      body,
+    ),
+  );
+}
+
+async function loadLogs(box, id) {
+  logState.loading = true;
+  logState.error = null;
+  renderLogs(box, id);
+  try {
+    logState.chunk = await api.logs(id);
+  } catch (error) {
+    logState.error = error.message;
+  } finally {
+    logState.loading = false;
+    renderLogs(box, id);
+  }
+}
+
 function commandBlock(label, command) {
   return h(
     "div",
@@ -1043,6 +1170,10 @@ function renderDetail(id) {
   const title = h("h1", {}, "Machine");
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   const processes = h("div", { class: "processes" });
+  const logs = h("div", { class: "logs" });
+  if (logState.machineId !== id) {
+    logState = { machineId: id, loading: false, error: null, chunk: null };
+  }
   let terminalAllowed = false;
   let terminalBusy = false;
   const terminalButton = h(
@@ -1109,10 +1240,12 @@ function renderDetail(id) {
         errorBox(),
         content,
         processes,
+        logs,
       ),
     ),
   );
   renderProcesses(processes, id);
+  renderLogs(logs, id);
   startPolling(async () => {
     const m = await api.machine(id);
     clearError();
