@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-10
-- Implementation: pending (P2 roadmap)
+- Implemented: 2026-12-10 in `v0.0.20-test`
 
 ## Context
 
@@ -42,8 +42,8 @@ WebSocket.
 - Store logs in the service user's state directory, outside the binary directory
   so self-update does not erase them:
   - Linux: `$XDG_STATE_HOME/roost-agent/agent.log` (default
-    `~/.local/state/roost-agent/agent.log`); fallback account uses
-    `/var/lib/roost-agent/agent.log`;
+    `~/.local/state/roost-agent/agent.log`); the fallback system account resolves
+    under its home (`/var/lib/roost-agent/.local/state/roost-agent/agent.log`);
   - macOS: `~/Library/Logs/Roost/agent.log`;
   - Windows: `C:\ProgramData\Roost\logs\agent.log`.
 - The installer writes an explicit `-log-file`/`ROOST_LOG_FILE` path; the agent

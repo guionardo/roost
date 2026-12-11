@@ -133,16 +133,19 @@ Obscura renders xterm but does not deliver live PTY output.
   headers are honored only with `-trust-proxy`.
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013); it shows the server version, a server runtime line
-  (uptime/RSS/goroutines/GC), each machine's agent version, and a detail-page
-  table of every mounted filesystem with used, free, and total bytes. Live
-  updates arrive over an authenticated `/api/ws` refresh signal, with a
-  15-second poll as fallback.
+  (uptime/RSS/goroutines/GC), each machine's agent version, a detail-page
+  table of every mounted filesystem with used, free, and total bytes, and an
+  agent log table. Live updates arrive over an authenticated `/api/ws` refresh
+  signal, with a 15-second poll as fallback.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
   each machine must have `terminal_allowed` enabled (default off) and the
   dashboard shows **Terminal busy** while a session is active. Windows ConPTY is
   deferred to v1.1 (ADR-0007).
 - Process lists are on demand: the agent filters by name, user, or PID before
   applying offset/limit; the dashboard has a search box and **Load more**.
+- Agent event logs are JSONL with size rotation (2 MiB × 3) under the service
+  user's state directory; `GET /api/machines/{id}/logs` asks the agent for a tail
+  and the dashboard renders it as a time/level/message/details table.
 - The server hosts agent binaries, installers and `manifest.json` under
   `-agents-dir`; `/download/...` is unauthenticated (public artifacts).
 - Agents self-update from `/download/agent/manifest.json`; the manifest is
@@ -202,8 +205,8 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.19-test`, agents `v0.0.19-test`; `mauricio` needs one wrapper
-  installer run after its update); see `ROADMAP.md`.
+  (server `v0.0.21-test`, agents `v0.0.20-test`; `mauricio` remains blocked by
+  its Device Guard policy); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
@@ -214,8 +217,8 @@ Obscura renders xterm but does not deliver live PTY output.
   process search/pagination in `v0.0.12-test`; server-triggered update checks in
   `v0.0.14-test`; update-status acknowledgments in `v0.0.17-test`; live
   dashboard refresh in `v0.0.15-test`; terminal-busy state in `v0.0.18-test`;
-  update replay protection in `v0.0.19-test`; `/metrics`, `/api/server`, and the
-  dashboard show server runtime and every mounted filesystem's used/free/total
-  bytes.
+  update replay protection in `v0.0.19-test`; rotating agent logs and table
+  viewer in `v0.0.20-test`; `/metrics`, `/api/server`, and the dashboard show
+  server runtime and every mounted filesystem's used/free/total bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

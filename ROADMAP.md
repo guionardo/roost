@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.19-test`, agents `v0.0.19-test`;
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.21-test`, agents `v0.0.20-test`;
   server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
@@ -51,8 +51,11 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
 - Terminal occupancy is exposed as `terminal_busy`; the dashboard disables the
   action and shows **Terminal busy**, updating live when a session starts/ends.
-- Four agents are online on `v0.0.19-test`; `mauricio` went offline after the
-  update trigger and needs the wrapper installer run once more.
+- Agent logs are JSONL with 2 MiB × 3 rotation; the dashboard retrieves a tail
+  through `get_logs` and shows a Time/Level/Message/Details table. Live files are
+  present on NanoPi, guiosoft-info, and the Mac.
+- Four agents are online on `v0.0.20-test`; `mauricio` is still blocked/offline
+  by its Device Guard policy.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -203,11 +206,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [-] Agent update channels (stable/beta)
 - [x] Update replay/rollback protection: dual-signed monotonic sequence and a
   persisted high-water mark; old manifests rejected (ADR-0019)
-- [-] Agent event log: persist structured events such as start/stop, update
-  checks/updates, commands received from the server, and errors to a local file
-  with automatic size-based rotation and bounded retention. The server can ask
-  the agent to send a tail/range, and the dashboard shows the logs. Redact tokens
-  and other secrets. See ADR-0020.
+- [x] Agent event log: JSONL start/stop, update, command, terminal, and error
+  events with 2 MiB × 3 rotation; `get_logs` tail retrieval and dashboard card
+  (ADR-0020, `v0.0.20-test`)
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
 - [-] Windows code signing / Device Guard: the unsigned agent executable is
   blocked by policy on `mauricio`; evaluate SignPath/Certum/self-signed signing

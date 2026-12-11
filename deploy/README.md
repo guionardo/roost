@@ -107,6 +107,25 @@ The dashboard's **Check update** and **Check updates** buttons send a
 (`up_to_date`, `updating`, or `failed`); older agents fall back to a version
 comparison.
 
+## Agent event logs
+
+Agents write JSONL events to the service user's state directory:
+
+- Linux: `~/.local/state/roost-agent/agent.log` (the `roost-agent` fallback
+  account resolves this under `/var/lib/roost-agent/.local/state/...`);
+- macOS: `~/Library/Logs/Roost/agent.log`;
+- Windows: `C:\ProgramData\Roost\logs\agent.log`.
+
+Each file rotates at 2 MiB with three backups (`-log-max-size`,
+`-log-backups`). Start/stop, connect/disconnect, update transitions, server
+command metadata, terminal open/close, and errors are recorded; tokens,
+terminal contents, file contents, and command payloads are not.
+
+The dashboard machine detail page has an **Agent log** table with Time, Level,
+Message, and Details columns and a Refresh button. It requests a tail through
+`GET /api/machines/{id}/logs?max_bytes=65536`; the server relays `get_logs` to
+the agent and caps the response at 256 KiB.
+
 Terminal access is disabled per machine by default. Enable it from the machine
 detail page; the server rejects disabled machines before opening a PTY.
 
