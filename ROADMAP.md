@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.17-test`, agents `v0.0.17-test`;
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.18-test`, agents `v0.0.17-test`;
   server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
@@ -47,6 +47,8 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Agent manifests are Ed25519-signed; the v0.0.14 agent verified and applied the
   v0.0.17 update (ADR-0016).
 - Terminal is per-machine opt-in; the NanoPi machine is enabled.
+- Terminal occupancy is exposed as `terminal_busy`; the dashboard disables the
+  action and shows **Terminal busy**, updating live when a session starts/ends.
 - All five agents are online on `v0.0.17-test`; the Windows wrapper restart loop
   is active.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
@@ -199,7 +201,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [-] Agent update channels (stable/beta) and replay/rollback protection
 - [-] Windows ConPTY terminal (v1.1, ADR-0007)
 - [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
-- [-] Friendly "terminal busy" message when a second session is attempted
+- [x] Friendly terminal-busy state: `terminal_busy` in the machine view, disabled
+  **Terminal busy** action, and live updates when sessions start/end
 - [-] Terminal reconnect/resume after a browser or network drop
 - [-] Multiple terminal sessions per machine
 - [-] Agent file transfer: upload/download files between the dashboard and a

@@ -138,8 +138,9 @@ Obscura renders xterm but does not deliver live PTY output.
   updates arrive over an authenticated `/api/ws` refresh signal, with a
   15-second poll as fallback.
 - Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
-  each machine must have `terminal_allowed` enabled (default off). Windows
-  ConPTY is deferred to v1.1 (ADR-0007).
+  each machine must have `terminal_allowed` enabled (default off) and the
+  dashboard shows **Terminal busy** while a session is active. Windows ConPTY is
+  deferred to v1.1 (ADR-0007).
 - Process lists are on demand: the agent filters by name, user, or PID before
   applying offset/limit; the dashboard has a search box and **Load more**.
 - The server hosts agent binaries, installers and `manifest.json` under
@@ -197,7 +198,7 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.17-test`, agents `v0.0.17-test`); see `ROADMAP.md`.
+  (server `v0.0.18-test`, agents `v0.0.17-test`); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store
@@ -207,8 +208,8 @@ Obscura renders xterm but does not deliver live PTY output.
 - P2: server self-metrics and multi-filesystem storage shipped in `v0.0.10-test`;
   process search/pagination in `v0.0.12-test`; server-triggered update checks in
   `v0.0.14-test`; update-status acknowledgments in `v0.0.17-test`; live
-  dashboard refresh in `v0.0.15-test`; `/metrics`, `/api/server`, and the
-  dashboard show server runtime and every mounted filesystem's used/free/total
-  bytes.
+  dashboard refresh in `v0.0.15-test`; terminal-busy state in `v0.0.18-test`;
+  `/metrics`, `/api/server`, and the dashboard show server runtime and every
+  mounted filesystem's used/free/total bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.

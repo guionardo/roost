@@ -19,7 +19,10 @@ channel.
 - I/O is relayed as base64 `term_data` frames both ways; resizes are forwarded.
 - **Live only**: no recording, no reconnect/resume. Closing either side tears
   the session down.
-- **One session per machine** in v1; a second open is rejected.
+- **One session per machine** in v1; a second open is rejected. The machine view
+  exposes `terminal_busy`; the dashboard disables the action and shows
+  **Terminal busy** while a session exists. Starting and ending a session
+  notifies live dashboard subscribers.
 - **Per-machine terminal allowlist.** Each machine has `terminal_allowed`,
   **false by default** for new machines and for machines loaded from an older
   store. An authenticated user can toggle it from the dashboard
@@ -37,6 +40,8 @@ channel.
   enables them. This is intentional; the live NanoPi machine is enabled.
 - Disabling stops new sessions; an already-open session is not force-closed by
   the server. The dashboard closes its own terminal when the toggle is turned off.
+- A race between two clients can still reach the server; the second WebSocket
+  fails and the terminal pane reports that it may already be open.
 - Direct SSH remains available alongside — this does not replace it.
 
 ## Alternatives considered
