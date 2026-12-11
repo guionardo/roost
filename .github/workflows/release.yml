@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release:
@@ -16,18 +18,48 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Install Windows signing tool
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y osslsigncode
       - name: Build release assets
         env:
           AGENT_SIGNING_KEY: ${{ secrets.AGENT_SIGNING_KEY }}
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
-          if [ -z "$AGENT_SIGNING_KEY" ]; then
+          set -euo pipefail
+          if [ -z "${AGENT_SIGNING_KEY:-}" ]; then
             echo "AGENT_SIGNING_KEY repository secret is required for a signed manifest" >&2
             exit 1
           fi
           printf '%s\n' "$AGENT_SIGNING_KEY" > "$RUNNER_TEMP/agent-signing.key"
           chmod 600 "$RUNNER_TEMP/agent-signing.key"
-          make release VERSION="${GITHUB_REF_NAME}" SIGNING_KEY="$RUNNER_TEMP/agent-signing.key"
+
+          windows_sign_cmd=""
+          if [ -n "${WINDOWS_CERT_PFX_BASE64:-}" ]; then
+            if [ -z "${WINDOWS_CERT_PASSWORD:-}" ]; then
+              echo "WINDOWS_CERT_PASSWORD is required when WINDOWS_CERT_PFX_BASE64 is set" >&2
+              exit 1
+            fi
+            printf '%s' "$WINDOWS_CERT_PFX_BASE64" | base64 -d > "$RUNNER_TEMP/windows-cert.pfx"
+            export WINDOWS_CERT_PFX="$RUNNER_TEMP/windows-cert.pfx"
+            windows_sign_cmd="./deploy/sign-windows.sh"
+          else
+            echo "WINDOWS_CERT_PFX_BASE64 not set; Windows agent will be unsigned" >&2
+          fi
+
+          make release \
+            VERSION="${GITHUB_REF_NAME}" \
+            SIGNING_KEY="$RUNNER_TEMP/agent-signing.key" \
+            WINDOWS_SIGN_CMD="$windows_sign_cmd"
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*
+          generate_release_notes: true
+          fail_on_unmatched_files: true

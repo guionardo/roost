@@ -53,10 +53,31 @@ Builds, into `dist/`:
 - `manifest.json` (version + SHA-256 per agent, Ed25519 signature)
 - `SHA256SUMS`
 
-Pushing a `v*` tag runs `.github/workflows/release.yml` and publishes `dist/*`
-to the GitHub release. The workflow requires the `AGENT_SIGNING_KEY` repository
-secret (the base64 contents of the private key file) and refuses to publish an
-unsigned manifest.
+Pushing a `v*` tag runs `.github/workflows/release.yml`, builds and signs the
+manifest, attests the build provenance, and publishes `dist/*` to the GitHub
+release. The workflow requires the `AGENT_SIGNING_KEY` repository secret (the
+base64 contents of the private key file) and refuses to publish an unsigned
+manifest.
+
+GitHub attestations prove which workflow built the assets, but they are **not
+Authenticode signatures** and do not satisfy Windows Device Guard/Smart App
+Control. To Authenticode-sign the Windows agent, add these optional repository
+secrets:
+
+- `WINDOWS_CERT_PFX_BASE64` — base64 of the code-signing PFX;
+- `WINDOWS_CERT_PASSWORD` — PFX password.
+
+The workflow signs the Windows exe with `osslsigncode` before generating the
+manifest; without those secrets it publishes an unsigned Windows binary with a
+warning. Verify a downloaded asset with:
+
+```bash
+gh attestation verify roost_linux_amd64 --repo guionardo/roost
+```
+
+The GitHub release is the manual download path for server and agent binaries;
+the server-hosted `/download/...` endpoints remain the agent install and
+self-update path.
 
 ## Server-hosted installers
 

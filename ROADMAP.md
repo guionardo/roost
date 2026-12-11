@@ -244,7 +244,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 ### P3 — tooling and housekeeping
 
 - [-] Investigate Obscura's missing PTY/WebSocket output (terminal CI needs Chrome)
-- [-] Project README with quickstart and deployment notes
+- [x] Project README with quickstart, download links, and deployment notes
+- [x] Tag-driven GitHub release workflow for server/agent assets with build
+  provenance attestations and optional Windows Authenticode signing
 - [-] Add `govulncheck` and `golangci-lint` (modernize) to `make check`
 - [-] Pre-commit hook: detect `go fix` changes to untracked Go files
 - [-] Run the visual check in CI, with Chrome as a reference renderer

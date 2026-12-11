@@ -54,6 +54,22 @@ A code-signing certificate is needed for layer 1.
 Free OSS programs have eligibility and identity requirements; verify current terms
 before relying on them.
 
+## Current CI support
+
+The tag workflow already:
+
+- builds server and agent release assets;
+- generates and signs the agent manifest;
+- optionally Authenticode-signs the Windows agent when
+  `WINDOWS_CERT_PFX_BASE64` and `WINDOWS_CERT_PASSWORD` repository secrets are
+  present, using `deploy/sign-windows.sh` before manifest generation;
+- attests build provenance with GitHub Artifact Attestations.
+
+GitHub attestations are **not** Authenticode signatures and do not satisfy
+Device Guard, AppLocker, or Smart App Control. They prove which workflow built
+an asset; the Windows policy still needs a trusted publisher certificate or a
+hash/path exception.
+
 ## Implementation outline
 
 1. Build `dist/roost-agent_windows_amd64.exe`.

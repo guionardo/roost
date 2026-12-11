@@ -1,0 +1,65 @@
+# Roost
+
+Self-hosted monitoring and remote access for machines on a LAN (and reachable
+remote hosts). Roost is a small Go server with an embedded dashboard and
+cross-platform agents.
+
+- Live CPU, memory, uptime, and per-filesystem storage
+- On-demand process list with search and paging
+- Authenticated browser terminal (per-machine opt-in)
+- Agent self-update with signed manifests and replay protection
+- JSONL agent logs with size rotation and a dashboard viewer
+- Prometheus metrics and Grafana compatibility
+
+## Download
+
+Download server and agent binaries from the
+[GitHub Releases](https://github.com/guionardo/roost/releases/latest) page.
+
+| Asset | Platform |
+|-------|----------|
+| `roost_linux_amd64` | server, Linux x86-64 |
+| `roost_linux_armv7` | server, Linux ARMv7 (NanoPi and similar) |
+| `roost-agent_linux_amd64` | agent, Linux x86-64 |
+| `roost-agent_linux_armv7` | agent, Linux ARMv7 |
+| `roost-agent_darwin_amd64` / `_arm64` | agent, macOS |
+| `roost-agent_windows_amd64.exe` | agent, Windows |
+
+Release assets are covered by GitHub build provenance attestations. Verify a
+downloaded asset with:
+
+```bash
+gh attestation verify roost_linux_amd64 --repo guionardo/roost
+```
+
+The Windows agent is Authenticode-signed only when the release workflow has a
+Windows signing certificate configured; otherwise Windows Device Guard or Smart
+App Control may block it.
+
+## Quick start
+
+```bash
+./roost \
+  -addr :8080 \
+  -metrics-addr :9091 \
+  -agents-dir ./agents \
+  -data ./data/control.json \
+  -admin-user admin \
+  -admin-pass 'change-me'
+```
+
+Open `http://<server>:8080`, sign in, create a machine, and run the installation
+command shown in the dashboard. The server also serves installers and agent
+updates under `/download/...`; the GitHub release is the manual download path.
+
+See [AGENTS.md](./AGENTS.md) for architecture, build, and deployment details,
+[ROADMAP.md](./ROADMAP.md) for status, and [`docs/adr/`](./docs/adr/) for
+architecture decisions.
+
+## Build
+
+```bash
+make check
+make build
+make release VERSION=v0.0.0-test SIGNING_KEY=~/.roost/agent-signing.key
+```
