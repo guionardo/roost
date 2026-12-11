@@ -94,6 +94,10 @@ On Windows the agent renames the running `.exe`, swaps in the new binary, and
 exits with status 1. The installer-generated `agent-run.cmd` loops on exit code
 1 and starts the new binary itself; the scheduled task restart policy is a
 backup. The installer also disables the task's default 3-day execution limit.
+Before replacing the binary, the installer stops the wrapper and agent and
+unregisters/re-registers the task, which clears stale Task Scheduler states such
+as `0x800710E0`.
+
 Windows agents older than the first self-updating build cannot bootstrap this
 path: run `install-agent.ps1` once. After that, updates are automatic.
 

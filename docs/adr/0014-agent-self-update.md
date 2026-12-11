@@ -46,6 +46,9 @@ release does not scale. The server already distributes agent binaries
   would stop the long-running agent after its default three-day limit.
 - The Windows wrapper loop keeps the agent under the task process and restarts
   it after an update; the Task Scheduler restart policy is only a fallback.
+- The installer stops the wrapper/agent and re-registers the scheduled task
+  before replacing the binary. This clears stale task state such as
+  `0x800710E0` (Task Scheduler refused the request).
 - Windows agents older than the first self-updating build cannot bootstrap this
   path; run the updated installer once. After that, updates are automatic.
 - Agents older than `v0.0.17` do not send `update_status`; the API falls back to

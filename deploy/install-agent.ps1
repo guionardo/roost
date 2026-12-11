@@ -12,7 +12,18 @@ if ($Token -notmatch '^[A-Za-z0-9_-]+$') { throw "invalid machine token" }
 
 $root = "C:\ProgramData\Roost"
 $agentDir = Join-Path $root "agent"
+$taskName = "RoostAgent"
 New-Item -ItemType Directory -Force -Path $agentDir | Out-Null
+
+# Clear a stale running task before replacing the executable; Task Scheduler can
+# otherwise refuse with 0x800710E0.
+Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*agent-run.cmd*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-Process roost-agent -ErrorAction SilentlyContinue | Stop-Process -Force
+Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+Start-Sleep -Seconds 1
 
 $exe = Join-Path $agentDir "roost-agent.exe"
 if ($Binary -ne "") {
@@ -48,7 +59,7 @@ $action = New-ScheduledTaskAction -Execute $runner -WorkingDirectory $agentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName "RoostAgent" -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
-Start-ScheduledTask -TaskName "RoostAgent"
+Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+Start-ScheduledTask -TaskName $taskName
 
-Write-Host "installed RoostAgent for $user with a limited token (not SYSTEM)"
+Write-Host "installed $taskName for $user with a limited token (not SYSTEM)"
