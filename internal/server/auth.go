@@ -319,11 +319,12 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 
 func (a *Auth) Me(w http.ResponseWriter, r *http.Request) {
 	s, _ := sessionFrom(r.Context())
-	writeJSON(w, http.StatusOK, map[string]string{
-		"username": s.Username,
-		"name":     s.Name,
-		"role":     string(s.Role),
-		"mode":     s.Mode,
+	writeJSON(w, http.StatusOK, map[string]any{
+		"username":    s.Username,
+		"name":        s.Name,
+		"role":        string(s.Role),
+		"mode":        s.Mode,
+		"maintenance": a.store.Maintenance(),
 	})
 }
 
@@ -347,6 +348,10 @@ func (a *Auth) Require(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
+		if a.store.Maintenance() && s.Role != RoleAdmin {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "maintenance mode"})
+			return
+		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, s)))
 	})
 }
@@ -362,6 +367,10 @@ func (a *Auth) RequireRole(roles ...Role) func(http.Handler) http.Handler {
 			}
 			if !slices.Contains(roles, s.Role) {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			if a.store.Maintenance() && s.Role != RoleAdmin {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "maintenance mode"})
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, s)))

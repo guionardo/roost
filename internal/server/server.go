@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -41,6 +42,7 @@ type Server struct {
 	startedAt    time.Time
 	liveMu       sync.Mutex
 	liveSubs     map[chan struct{}]struct{}
+	conns        *connRegistry
 	mux          *http.ServeMux
 	upgrader     websocket.Upgrader
 }
@@ -53,6 +55,7 @@ func New(store *Store) *Server {
 		AgentsDir: "agents",
 		startedAt: time.Now(),
 		liveSubs:  map[chan struct{}]struct{}{},
+		conns:     newConnRegistry(),
 		mux:       http.NewServeMux(),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
@@ -97,6 +100,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/server", read(http.HandlerFunc(s.handleServerStats)))
 	s.mux.Handle("GET /api/ws", read(http.HandlerFunc(s.handleLiveWS)))
 	s.mux.Handle("POST /api/password", admin(http.HandlerFunc(s.Auth.ChangePassword)))
+	s.mux.Handle("POST /api/maintenance", admin(http.HandlerFunc(s.handleMaintenance)))
 	s.mux.Handle("GET /api/machines", read(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("POST /api/machines", operate(http.HandlerFunc(s.handleMachines)))
 	s.mux.Handle("DELETE /api/machines/{id}", operate(http.HandlerFunc(s.handleMachineDelete)))
@@ -115,6 +119,30 @@ func (s *Server) routes() {
 		panic(err)
 	}
 	s.mux.Handle("GET /", http.FileServerFS(static))
+}
+
+func (s *Server) handleMaintenance(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Enabled == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	enabled := *req.Enabled
+	if err := s.Store.SetMaintenance(enabled); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update failed"})
+		return
+	}
+	if enabled {
+		s.conns.CloseNonAdmin()
+	}
+	slog.Info("maintenance mode changed", "enabled", enabled, "by", usernameFrom(r.Context()))
+	writeJSON(w, http.StatusOK, map[string]bool{"maintenance": enabled})
+}
+
+func (s *Server) trackConn(sess Session, conn *websocket.Conn) func() {
+	return s.conns.Add(sess.Username, sess.Role, sess.ExpiresAt, func() { _ = conn.Close() })
 }
 
 func (s *Server) handleMachines(w http.ResponseWriter, r *http.Request) {
@@ -324,6 +352,12 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(1 << 20)
+	sess, _ := sessionFrom(r.Context())
+	remove := s.trackConn(sess, conn)
+	defer remove()
+	if s.Store.Maintenance() && sess.Role != RoleAdmin {
+		return
+	}
 
 	if !s.Hub.Send(id, protocol.Marshal(protocol.TypeTermOpen, sessionID, protocol.TermOpen{SessionID: sessionID, Cols: cols, Rows: rows})) {
 		return
@@ -570,6 +604,12 @@ func (s *Server) handleLiveWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(1 << 10)
+	sess, _ := sessionFrom(r.Context())
+	remove := s.trackConn(sess, conn)
+	defer remove()
+	if s.Store.Maintenance() && sess.Role != RoleAdmin {
+		return
+	}
 
 	sub := make(chan struct{}, 1)
 	s.liveMu.Lock()

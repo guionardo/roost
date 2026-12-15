@@ -49,6 +49,7 @@ type controlData struct {
 	Users         []User                  `json:"users"`
 	Machines      []Machine               `json:"machines"`
 	LoginAttempts map[string]LoginAttempt `json:"login_attempts,omitempty"`
+	Maintenance   bool                    `json:"maintenance,omitempty"`
 }
 
 // Store is the whole control plane held in memory and persisted as one atomic
@@ -227,6 +228,20 @@ func (s *Store) Machine(id string) (Machine, bool) {
 		}
 	}
 	return Machine{}, false
+}
+
+func (s *Store) Maintenance() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.data.Maintenance
+}
+
+func (s *Store) SetMaintenance(enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.Maintenance = enabled
+	s.dirty = true
+	return s.saveLocked()
 }
 
 func (s *Store) SetTerminalAllowed(id string, allowed bool) (bool, error) {

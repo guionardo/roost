@@ -160,10 +160,17 @@ func (a *Auth) AuthConfig(w http.ResponseWriter, r *http.Request) {
 		if rt := a.oidcRuntime(); rt != nil {
 			provider = rt.cfg.ProviderName
 		}
-		writeJSON(w, http.StatusOK, map[string]string{"mode": AuthModeOIDC, "provider": provider})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"mode":        AuthModeOIDC,
+			"provider":    provider,
+			"maintenance": a.store.Maintenance(),
+		})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"mode": AuthModeLocal})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"mode":        AuthModeLocal,
+		"maintenance": a.store.Maintenance(),
+	})
 }
 
 func randomOIDCToken() (string, error) {
@@ -273,6 +280,10 @@ func (a *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 	role, ok := resolveRole(claims, rt.cfg.RoleClaim, rt.cfg.RoleMap)
 	if !ok {
 		writeOIDCAccessDenied(w)
+		return
+	}
+	if a.store.Maintenance() && role != RoleAdmin {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "maintenance mode"})
 		return
 	}
 	username := firstOIDCClaim(claims, "preferred_username", "email", "sub")

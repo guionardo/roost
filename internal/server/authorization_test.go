@@ -243,11 +243,14 @@ func TestWithSessionHelper(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("me status = %d", rec.Code)
 	}
-	var got map[string]string
+	var got map[string]any
 	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
 		t.Fatal(err)
 	}
 	if got["username"] != "alice" || got["role"] != string(RoleOperator) {
 		t.Fatalf("me = %v", got)
+	}
+	if maintenance, ok := got["maintenance"].(bool); !ok || maintenance {
+		t.Fatalf("me maintenance = %v, want false", got["maintenance"])
 	}
 }

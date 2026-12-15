@@ -491,14 +491,17 @@ func TestOIDCLoginAndCallbackSuccess(t *testing.T) {
 	if meRec.Code != http.StatusOK {
 		t.Fatalf("me status = %d", meRec.Code)
 	}
-	var me map[string]string
+	var me map[string]any
 	if err := json.NewDecoder(meRec.Body).Decode(&me); err != nil {
 		t.Fatalf("decode me: %v", err)
 	}
 	if me["username"] != "alice" || me["role"] != "admin" || me["mode"] != AuthModeOIDC || me["name"] != "Alice Example" {
 		t.Fatalf("me = %v", me)
 	}
-	if strings.Contains(strings.Join([]string{me["username"], me["name"], me["role"]}, " "), cfg.ClientSecret) {
+	if maintenance, ok := me["maintenance"].(bool); !ok || maintenance {
+		t.Fatalf("me maintenance = %v, want false", me["maintenance"])
+	}
+	if strings.Contains(meRec.Body.String(), cfg.ClientSecret) {
 		t.Fatal("me leaked client secret")
 	}
 }
@@ -583,12 +586,15 @@ func TestAuthConfig(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("local config status = %d", rec.Code)
 	}
-	var local map[string]string
+	var local map[string]any
 	if err := json.NewDecoder(rec.Body).Decode(&local); err != nil {
 		t.Fatal(err)
 	}
-	if len(local) != 1 || local["mode"] != AuthModeLocal {
+	if len(local) != 2 || local["mode"] != AuthModeLocal {
 		t.Fatalf("local config = %v", local)
+	}
+	if maintenance, ok := local["maintenance"].(bool); !ok || maintenance {
+		t.Fatalf("local config maintenance = %v, want false", local["maintenance"])
 	}
 
 	fake := newFakeOIDC(t, "roost-client")
@@ -612,12 +618,15 @@ func TestAuthConfig(t *testing.T) {
 	if strings.Contains(body, cfg.ClientSecret) {
 		t.Fatal("auth config leaked client secret")
 	}
-	var oidc map[string]string
+	var oidc map[string]any
 	if err := json.Unmarshal([]byte(body), &oidc); err != nil {
 		t.Fatalf("decode oidc config: %v body=%s", err, body)
 	}
-	if len(oidc) != 2 || oidc["mode"] != AuthModeOIDC || oidc["provider"] != "Keycloak" {
+	if len(oidc) != 3 || oidc["mode"] != AuthModeOIDC || oidc["provider"] != "Keycloak" {
 		t.Fatalf("oidc config = %v", oidc)
+	}
+	if maintenance, ok := oidc["maintenance"].(bool); !ok || maintenance {
+		t.Fatalf("oidc config maintenance = %v, want false", oidc["maintenance"])
 	}
 
 	loginRec := httptest.NewRecorder()
