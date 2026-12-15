@@ -88,3 +88,9 @@ roost_server_heap_sys_bytes
 roost_server_gc_count
 roost_server_gc_pause_seconds_total
 ```
+
+`roost_idle_seconds` is emitted only when the agent knows the idle time (`-1` is
+reported as unknown and omitted). The Roost dashboard treats `< 300` seconds as
+active and `>= 300` seconds as inactive; unknown periods are gaps. Grafana's
+**User active** and **Active time %** panels use this threshold (`< bool 300`)
+over the selected time range (1–7 days).

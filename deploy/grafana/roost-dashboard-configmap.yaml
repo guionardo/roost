@@ -124,6 +124,27 @@ data:
               }
             }
           ]
+        },
+        {
+          "id": 8,
+          "type": "timeseries",
+          "title": "User active",
+          "description": "1 = active (idle < 5 min), 0 = inactive; missing = unknown",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 0, "y": 24, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "roost_idle_seconds < bool 300", "legendFormat": "{{name}}"}],
+          "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}}
+        },
+        {
+          "id": 9,
+          "type": "stat",
+          "title": "Active time %",
+          "description": "Percentage of known samples active (idle < 5 min) over the selected time range (1–7 days); unknown periods are gaps.",
+          "datasource": {"type": "prometheus", "uid": "$datasource"},
+          "gridPos": {"x": 12, "y": 24, "w": 12, "h": 8},
+          "targets": [{"refId": "A", "expr": "100 * avg_over_time((roost_idle_seconds < bool 300)[$__range:1m])", "instant": true, "legendFormat": "{{name}}"}],
+          "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false}},
+          "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}}
         }
       ]
     }
