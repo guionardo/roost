@@ -257,7 +257,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [x] Project README with quickstart, download links, and deployment notes
 - [x] Tag-driven GitHub release workflow for server/agent assets with build
   provenance attestations and optional Windows Authenticode signing
-- [-] Add `govulncheck` and `golangci-lint` (modernize) to `make check`
+- [x] Add `govulncheck` and `golangci-lint` (modernize) to `make check` and CI
 - [x] Pre-commit hook: detect `go fix` changes to untracked Go files
 - [-] Run the visual check in CI, with Chrome as a reference renderer
 - [-] Android agent

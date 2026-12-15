@@ -105,7 +105,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		}
 		return false, fmt.Errorf("dial: %w", err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
 	var writeMu sync.Mutex
 	write := func(typ, id string, v any) error {

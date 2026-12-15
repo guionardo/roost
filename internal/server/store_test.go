@@ -69,7 +69,7 @@ func TestStoreUsersAndMachines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	if !reopened.CheckUser("admin", "secret") {
 		t.Fatal("user should survive reopen")
 	}
@@ -116,7 +116,7 @@ func TestStoreRegenerateToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	if _, ok := reopened.MachineByToken(fresh); !ok {
 		t.Fatal("new token should survive reopen")
 	}
@@ -135,7 +135,7 @@ func TestStoreJWTSecretIsStable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	if string(reopened.JWTSecret()) != first {
 		t.Fatal("jwt secret should be stable across restarts")
 	}
@@ -164,7 +164,7 @@ func TestStoreChangePassword(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	if !reopened.CheckUser("admin", "newpass123") {
 		t.Fatal("new password should survive reopen")
 	}
@@ -180,7 +180,7 @@ func TestStoreLoginAttemptsPersist(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
-	defer reopened.Close()
+	defer func() { _ = reopened.Close() }()
 	got := reopened.LoginAttempts()["192.0.2.1"]
 	if got.Count != 3 || got.Reset != attempts["192.0.2.1"].Reset {
 		t.Fatalf("attempts not persisted: %+v", got)

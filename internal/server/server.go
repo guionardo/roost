@@ -316,7 +316,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(1 << 20)
 
 	if !s.Hub.Send(id, protocol.Marshal(protocol.TypeTermOpen, sessionID, protocol.TermOpen{SessionID: sessionID, Cols: cols, Rows: rows})) {
@@ -562,7 +562,7 @@ func (s *Server) handleLiveWS(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(1 << 10)
 
 	sub := make(chan struct{}, 1)

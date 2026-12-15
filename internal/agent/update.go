@@ -237,7 +237,7 @@ func fetchManifest(ctx context.Context, client *http.Client, base, channel strin
 	if err != nil {
 		return manifest, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return manifest, fmt.Errorf("manifest: %s", resp.Status)
 	}
@@ -297,7 +297,7 @@ func downloadAsset(ctx context.Context, client *http.Client, base, channel, key 
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("download %s: %s", key, resp.Status)
 	}

@@ -11,7 +11,7 @@ relays interactive terminals.
 
 - Module: `github.com/guionardo/roost`
 - Binaries: `roost` (server), `roost-agent` (agent)
-- Module starts at `go 1.27.4`; agents target Linux, Windows and macOS; the
+- Module starts at `go 1.27.5`; agents target Linux, Windows and macOS; the
   server targets Linux.
 
 The product spec lives in [`SPECS.md`](./SPECS.md) and the development plan in
@@ -48,7 +48,7 @@ go build -o roost ./cmd/server
 go build -o roost-agent ./cmd/agent
 go test ./...
 
-make check          # gofmt + go fix + go vet + go test (the pre-commit gate)
+make check          # gofmt + go fix + go vet + go test + golangci-lint + govulncheck
 make hooks          # enable the versioned hook: git config core.hooksPath .githooks
 make release VERSION=v0.1.0  # cross-build dist/ binaries + manifest + SHA256SUMS
 
@@ -166,8 +166,10 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 ## Conventions
 
 - **Before every commit run `make check`** (`gofmt`, `go fix`, `go vet`,
-  `go test`); the versioned `.githooks/pre-commit` does this automatically after
-  `make hooks`. Keep code gofmt-clean and modernized with `go fix`.
+  `go test`, `golangci-lint` with `modernize`, `govulncheck`); the versioned
+  `.githooks/pre-commit` runs the fast subset (`gofmt`, `go fix`, `go vet`,
+  `go test`) after `make hooks`. Keep code gofmt-clean and modernized with
+  `go fix`.
 - Write modern Go (Go 1.27): `slices`/`maps`/`cmp`, `min`/`max`, range-over-int,
   `new(val)`, `errors.AsType`, `strings.SplitSeq`, `t.Context()` in tests.
 - Comment only the *why* the code cannot show; keep it to one line.

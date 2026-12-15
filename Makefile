@@ -9,9 +9,13 @@ WINDOWS_SIGN_CMD ?=
 LDFLAGS := -s -w -X main.version=$(VERSION)
 XTERM_VERSION ?= 6.0.0
 FIT_VERSION ?= 0.11.0
+GOLANGCI_LINT_VERSION ?= v2.14.0
+GOVULNCHECK_VERSION ?= v1.11.0
+GOLANGCI_LINT := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+GOVULNCHECK := $(GO) run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 SHA256 := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo "shasum -a 256")
 
-.PHONY: fmt fix vet test check build armv7 hooks visual vendor-web release
+.PHONY: fmt fix vet test lint vuln check build armv7 hooks visual vendor-web release
 
 fmt:            ## Format all Go code
 	gofmt -w .
@@ -25,7 +29,13 @@ vet:            ## Static analysis
 test:           ## Run the test suite
 	$(GO) test ./...
 
-check: fmt fix vet test ## Everything the pre-commit hook runs
+lint:           ## Run golangci-lint (standard linters + modernize)
+	$(GOLANGCI_LINT) run ./...
+
+vuln:           ## Scan dependencies for known vulnerabilities
+	$(GOVULNCHECK) ./...
+
+check: fmt fix vet test lint vuln ## Full local gate (pre-commit hook runs fmt/fix/vet/test)
 
 build:          ## Build both binaries
 	$(GO) build -o roost ./cmd/server
