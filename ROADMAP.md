@@ -230,7 +230,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   the agent user's permissions. Require an explicit path/allowlist policy
   (no traversal or symlink escape) and avoid staging files on the server.
   See proposed ADR-0018.
-- [-] Activity detection (idle/foreground) pending analysis (ADR-0010)
+- [x] User idle time detection: active/inactive/unknown in dashboard, 5 min
+  threshold, Windows WTS + idle module, Grafana panels (ADR-0010)
+- [-] Foreground process detection pending analysis (ADR-0010)
 - [x] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics`, `/api/server`,
   and the dashboard server line
 - [x] Per-filesystem storage: used/free/total for every real mount, with

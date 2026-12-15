@@ -11,7 +11,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 
 ### Premissas de operação
 - Rodar com **baixo consumo de memória e CPU**, inclusive em hardware modesto ou nós compartilhados com outros serviços.
-- Diferenciar **máquina online/conectada** (agente com conexão ativa/heartbeat recente) de **usuário ativo** (sessão gráfica/tela ativa e atividade recente de teclado e mouse) — detecção de atividade **adiada no v1** (ADR-0010).
+- Diferenciar **máquina online/conectada** (agente com conexão ativa/heartbeat recente) de **usuário ativo** (inatividade de teclado/mouse < 5 min na sessão de console; estados `active`/`inactive`/`unknown`) — detecção de ociosidade best-effort implementada; processo em primeiro plano adiado (ADR-0010).
 - Priorizar simplicidade de deploy, reconexão automática e observabilidade clara.
 
 ---
@@ -19,7 +19,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 ## 2. Escopo do MVP (v1)
 ### Incluído no v1
 - Autenticação local simples (usuário/senha ou token de sessão) e listagem de máquinas registradas.
-- Status de conexão (`online`/`offline`), *last seen* e métrica de atividade do usuário (tempo ocioso / em uso) — **adiada no v1** (ADR-0010).
+- Status de conexão (`online`/`offline`), *last seen* e métrica de ociosidade do usuário (`active`/`inactive`/`unknown`; limiar de 5 min) — best-effort, histórico durável no Grafana (ADR-0010).
 - Coleta de carga de **CPU**, **memória**, **uptime** do host e do agente, e de **todos os sistemas de arquivos montados** (usado, livre e total por ponto de montagem).
 - Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos), com busca por nome/usuário/PID e paginação.
 - Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente) — **adiada no v1** (ADR-0010).
@@ -53,4 +53,4 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 +-----------------------+
 ```
 
-> No v1: atividade (idle/foreground) adiada (ADR-0010); terminal usa PTY no Linux/macOS e ConPTY no Windows 10 1809+ (ADR-0007); atualização do agente via manifesto assinado do servidor (ADR-0014/ADR-0016); terminal exige habilitação por máquina.
+> No v1: ociosidade do usuário best-effort (`active`/`inactive`/`unknown`, limiar de 5 min; ADR-0010) e processo em primeiro plano adiado (ADR-0010); terminal usa PTY no Linux/macOS e ConPTY no Windows 10 1809+ (ADR-0007); atualização do agente via manifesto assinado do servidor (ADR-0014/ADR-0016); terminal exige habilitação por máquina.

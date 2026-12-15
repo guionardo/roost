@@ -137,9 +137,11 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013); it shows the server version, a server runtime line
   (uptime/RSS/goroutines/GC), each machine's agent version, a detail-page
-  table of every mounted filesystem with used, free, and total bytes, and an
-  agent log table. Live updates arrive over an authenticated `/api/ws` refresh
-  signal, with a 15-second poll as fallback.
+  table of every mounted filesystem with used, free, and total bytes, each
+  machine's activity state (`active` under 5 min idle / `inactive` /
+  `unknown`) in the list and detail page, and an agent log table. Live updates
+  arrive over an authenticated `/api/ws` refresh signal, with a 15-second poll
+  as fallback.
 - Terminal is a PTY relay on Linux/macOS and ConPTY on Windows 10 1809+,
   live-only, one session per machine; each machine must have `terminal_allowed`
   enabled (default off) and the dashboard shows **Terminal busy** while a session
@@ -195,7 +197,7 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 | [0007](./docs/adr/0007-terminal-relay.md) | PTY terminal relay, live-only (Windows deferred) | Accepted |
 | [0008](./docs/adr/0008-low-spec-target.md) | Low-spec (NanoPi NEO Air) contract | Accepted |
 | [0009](./docs/adr/0009-tls-termination.md) | LAN HTTP + Cloudflare Tunnel for WAN | Accepted |
-| [0010](./docs/adr/0010-activity-detection.md) | Best-effort activity detection | Deferred |
+| [0010](./docs/adr/0010-activity-detection.md) | Best-effort activity detection | Accepted |
 | [0011](./docs/adr/0011-project-name-roost.md) | Project name: Roost | Accepted |
 | [0012](./docs/adr/0012-reuse-guionardo-go.md) | Reuse `guionardo/go` (`mid` only) | Accepted |
 | [0013](./docs/adr/0013-plain-html-dashboard.md) | Embedded plain HTML/JS dashboard | Accepted |
@@ -226,6 +228,8 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   viewer in `v0.0.20-test`; stable/beta update channels and a 500 ms process CPU
   window in `v0.0.22-test`; Windows ConPTY in `v0.0.23-test`; `/metrics`,
   `/api/server`, and the dashboard show server runtime and every mounted
-  filesystem's used/free/total bytes.
+  filesystem's used/free/total bytes; user idle-time detection is best-effort
+  (5 min threshold, Windows WTS query, `roost_idle_seconds` + Grafana panels;
+  ADR-0010).
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.
