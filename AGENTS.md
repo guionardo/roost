@@ -107,8 +107,10 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   (ADR-0013); `go build` alone produces the complete binary.
 - **Dependencies are a budget.** Server-side allow-list: `gorilla/websocket`,
   `golang-jwt/jwt/v5`, `golang.org/x/crypto` (bcrypt). Agent may additionally use
-  `github.com/shirou/gopsutil/v4`, `github.com/creack/pty`, and
-  `github.com/guionardo/go/mid` (ADR-0012). Anything else needs an ADR.
+  `github.com/shirou/gopsutil/v4`, `github.com/creack/pty`,
+  `github.com/guionardo/go/mid` (ADR-0012), and `github.com/lextoumbourou/idle`
+  with its transitive `purego`, `godbus/dbus/v5`, and `jezek/xgb` (ADR-0010).
+  Anything else needs an ADR.
 - **No `release` package from `guionardo/go`** — it cannot build as a dependency
   (the swapper binaries are generated, not committed).
 

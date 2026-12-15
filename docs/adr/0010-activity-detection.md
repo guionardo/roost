@@ -1,7 +1,8 @@
 # ADR-0010: Best-effort user activity detection
 
-- Status: Deferred — implementation postponed pending a dedicated analysis
+- Status: Accepted — idle-time detection implemented; foreground process deferred
 - Date: 2026-12-09
+- Updated: 2026-12-15
 
 ## Context
 
@@ -11,28 +12,45 @@ headless servers, under Wayland (partly), or over RDP.
 
 ## Decision
 
-**Deferred in v1.** No activity data is implemented yet; the dashboard and
-metrics treat idle/foreground as `unknown`. The approach below is kept for the
-future analysis.
+Implement **idle-time detection only** for now; foreground process detection stays
+deferred. Collect best-effort, behind build-tagged collectors, and **never block
+metrics** (2 s timeout per sample):
 
-Collect best-effort, behind build-tagged collectors, and **never block metrics**:
-
-- **Windows**: `GetLastInputInfo` for idle time; `GetForegroundWindow` +
-  `GetWindowThreadProcessId` for the foreground process.
-- **Linux**: X11 idle via `xprintidle` / XScreenSaver and `_NET_ACTIVE_WINDOW`
-  (or `xdotool` when present); DBus `logind` idle hint as a fallback.
-- When unavailable, report `unknown` explicitly (a capability flag + zero
-  values) rather than guessing "in use".
+- **Linux and macOS**: `github.com/lextoumbourou/idle` (`GetContext`) as the
+  cross-platform idle source (X11/GNOME idle on Linux, CGEventSource/`ioreg` on
+  macOS).
+- **Windows**: query the **active console session** with
+  `WTSQuerySessionInformationW(WTSSessionInfoEx)` (`LastInputTime`/`CurrentTime`)
+  instead of `GetLastInputInfo`. Roost's scheduled task runs at boot with
+  `LogonType S4U` in session 0, where `GetLastInputInfo` reads the wrong session.
+- **Unknown**: any error, unsupported backend, timeout, missing session, or
+  negative value leaves `IdleSeconds = -1` and the agent keeps reporting metrics.
+- **Threshold and display**: dashboard derives `active` (idle < 300 s),
+  `inactive` (idle >= 300 s), or `unknown` (offline/missing/`-1`). The server
+  exposes `roost_idle_seconds` only when known; Grafana owns durable 1–7 day
+  history (gaps mean unknown).
+- macOS reports local HID idle time via `ioreg` even when the agent was launched
+  over SSH or by launchd; Linux without a desktop session reports unknown.
 
 ## Consequences
 
-- Values are unreliable on Wayland, headless, and remote sessions; the dashboard
-  must render `unknown` clearly.
-- Separate code per OS; guard with build tags so unsupported platforms compile.
-- `unknown` is better than a false "active/inactive".
+- Values are unreliable on Wayland (outside GNOME), headless/SSH-only Linux
+  sessions, and remote sessions; the dashboard renders `unknown` clearly.
+- Separate code per OS; unsupported platforms compile to a stub returning
+  unknown.
+- Adds `github.com/lextoumbourou/idle` (with `purego`, `godbus/dbus/v5`,
+  `jezek/xgb`) to the agent dependency budget; the server imports none of it and
+  the build stays cgo-free.
+- No server-side activity history; after a server restart activity is unknown
+  until the next agent sample.
+- Foreground process (`Metrics.Foreground`) remains empty until a later decision.
 
 ## Alternatives considered
 
 - **Skip activity detection** — loses a spec feature.
 - **`/dev/input` polling** — needs privileges and is fragile; rejected.
 - **Assume "active" when unknown** — misleading; rejected.
+- **Use the module's Windows `GetLastInputInfo` backend** — wrong in session 0;
+  replaced by the WTS active-console query.
+- **Store history in the Roost server** — violates ADR-0004's ephemeral-metrics
+  decision; Grafana/Prometheus owns history.
