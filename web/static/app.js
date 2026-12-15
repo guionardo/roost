@@ -238,6 +238,20 @@ function badge(online) {
   return h("span", { class: `badge ${online ? "on" : ""}` }, online ? "online" : "offline");
 }
 
+const ACTIVITY_IDLE_SECONDS = 300;
+function activityOf(m) {
+  const idle = m && m.online && m.metrics ? m.metrics.idle_seconds : null;
+  if (idle == null || idle < 0) return { state: "unknown", detail: "no activity data" };
+  return {
+    state: idle < ACTIVITY_IDLE_SECONDS ? "active" : "inactive",
+    detail: `idle ${fmtUptime(idle)}`,
+  };
+}
+function activityBadge(m) {
+  const a = activityOf(m);
+  return h("span", { class: `badge activity ${a.state}`, title: a.detail }, a.state);
+}
+
 function topbar() {
   return h(
     "header",
@@ -342,6 +356,7 @@ function machineTable(machines) {
     h("span", { class: "num" }, "Mem"),
     h("span", { class: "num" }, "Disk"),
     h("span", { class: "num" }, "Last seen"),
+    h("span", {}, "Activity"),
   );
   const rows = machines.map((m) => {
     const met = m.metrics || {};
@@ -359,6 +374,7 @@ function machineTable(machines) {
       h("span", { class: "num" }, met.mem_total ? fmtPct(memPct) : "—"),
       h("span", { class: "num" }, met.disk_total ? fmtPct(diskPct) : "—"),
       h("span", { class: "muted num" }, relTime(m.last_seen)),
+      h("span", {}, activityBadge(m)),
     );
   });
   return h("div", { class: "table" }, head, ...rows);
@@ -468,6 +484,7 @@ function detail(m) {
       h("p", { class: "muted" }, "host up " + fmtUptime(met.uptime_seconds)),
       h("p", { class: "muted" }, "agent up " + fmtUptime(met.agent_uptime_seconds)),
     ),
+    card("Activity", activityBadge(m), h("p", { class: "muted" }, activityOf(m).detail)),
     card("CPU", met.cpu != null ? fmtPct(met.cpu) : "—", h("p", { class: "muted" }, "current usage")),
     card(
       "Memory",
