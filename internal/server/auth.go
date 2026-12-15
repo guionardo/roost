@@ -31,6 +31,8 @@ type Auth struct {
 	attempts    map[string]*attempt
 	maxFailures int
 	window      time.Duration
+	oidcMu      sync.RWMutex
+	oidc        *oidcRuntime
 }
 
 type Session struct {

@@ -72,6 +72,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/login", s.Auth.Login)
 	s.mux.HandleFunc("POST /api/logout", s.Auth.Logout)
+	s.mux.HandleFunc("GET /api/auth/config", s.Auth.AuthConfig)
+	s.mux.HandleFunc("GET /auth/login", s.Auth.OIDCLogin)
+	s.mux.HandleFunc("GET /auth/callback", s.Auth.OIDCCallback)
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /download/agent/{os}/{arch}", s.handleAgentDownload)
 	s.mux.HandleFunc("GET /download/agent/beta/manifest.json", func(w http.ResponseWriter, r *http.Request) {
