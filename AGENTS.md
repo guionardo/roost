@@ -87,7 +87,8 @@ make visual        # .visual/{01-login,02-list,02b-add-machine,02c-token,
 
 Override `BASE`, `ROOST_USER`, `ROOST_PASS`, `CDP`, or set `CHROME_PATH` to use
 local Chrome instead of Obscura. Terminal capture requires `CHROME_PATH`:
-Obscura renders xterm but does not deliver live PTY output.
+Obscura renders xterm but its WebSocket is a stub (fires `open`, never connects
+or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 
 ## Hard constraints (do not regress)
 
@@ -137,10 +138,10 @@ Obscura renders xterm but does not deliver live PTY output.
   table of every mounted filesystem with used, free, and total bytes, and an
   agent log table. Live updates arrive over an authenticated `/api/ws` refresh
   signal, with a 15-second poll as fallback.
-- Terminal is a PTY relay on Linux/macOS, live-only, one session per machine;
-  each machine must have `terminal_allowed` enabled (default off) and the
-  dashboard shows **Terminal busy** while a session is active. Windows ConPTY is
-  deferred to v1.1 (ADR-0007).
+- Terminal is a PTY relay on Linux/macOS and ConPTY on Windows 10 1809+,
+  live-only, one session per machine; each machine must have `terminal_allowed`
+  enabled (default off) and the dashboard shows **Terminal busy** while a session
+  is active (ADR-0007).
 - Process lists are on demand: the agent filters by name, user, or PID before
   applying offset/limit; the dashboard has a search box and **Load more**.
 - Agent event logs are JSONL with size rotation (2 MiB × 3) under the service
@@ -205,7 +206,7 @@ Obscura renders xterm but does not deliver live PTY output.
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.22-test`, agents `v0.0.22-test`; `mauricio` is online on
+  (server `v0.0.23-test`, agents `v0.0.23-test`; `mauricio` is online on
   `v0.0.20-test`); see `ROADMAP.md`.
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
@@ -219,7 +220,8 @@ Obscura renders xterm but does not deliver live PTY output.
   dashboard refresh in `v0.0.15-test`; terminal-busy state in `v0.0.18-test`;
   update replay protection in `v0.0.19-test`; rotating agent logs and table
   viewer in `v0.0.20-test`; stable/beta update channels and a 500 ms process CPU
-  window in `v0.0.22-test`; `/metrics`, `/api/server`, and the dashboard show
-  server runtime and every mounted filesystem's used/free/total bytes.
+  window in `v0.0.22-test`; Windows ConPTY in `v0.0.23-test`; `/metrics`,
+  `/api/server`, and the dashboard show server runtime and every mounted
+  filesystem's used/free/total bytes.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
-  automation, local time-series storage, Windows ConPTY. See `SPECS.md` §2.
+  automation, local time-series storage. See `SPECS.md` §2.

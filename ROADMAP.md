@@ -27,7 +27,7 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 Snapshot of the operator's test deployment (2026-12-10):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.22-test`, agents `v0.0.22-test`;
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.23-test`, agents `v0.0.23-test`;
   server `:8080`, metrics `:9091`, systemd units for server and agent.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
@@ -213,7 +213,8 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [x] Agent event log: JSONL start/stop, update, command, terminal, and error
   events with 2 MiB × 3 rotation; `get_logs` tail retrieval and dashboard card
   (ADR-0020, `v0.0.20-test`)
-- [-] Windows ConPTY terminal (v1.1, ADR-0007)
+- [x] Windows ConPTY terminal (Windows 10 1809+): CreatePseudoConsole,
+  resize/close, and `%COMSPEC%`; tested in Windows CI (ADR-0007)
 - [-] Windows code signing / Device Guard: the unsigned agent executable is
   blocked by policy on `mauricio`; evaluate SignPath/Certum/self-signed signing
   and the required publisher/hash policy exception. See
@@ -234,6 +235,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   and the dashboard server line
 - [x] Per-filesystem storage: used/free/total for every real mount, with
   `device`/`mountpoint` Prometheus labels and a dashboard storage table
+- [ ] SMART status for storage: per-drive health and attributes (temperature,
+  reallocated sectors, wear) in the dashboard and Prometheus; define agent-side
+  tooling and privilege requirements (smartctl/native, non-root constraints)
 - [x] Dashboard live updates over authenticated `/api/ws` refresh signal; 15 s
   polling fallback
 - [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit
@@ -247,12 +251,14 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 
 ### P3 — tooling and housekeeping
 
-- [-] Investigate Obscura's missing PTY/WebSocket output (terminal CI needs Chrome)
+- [x] Investigate Obscura's missing PTY/WebSocket output: Obscura 0.2.9 has no
+  runtime WebSocket/SSE client (its shim fires `open`, drops sends, never
+  connects); terminal capture stays Chrome-only (`CHROME_PATH`)
 - [x] Project README with quickstart, download links, and deployment notes
 - [x] Tag-driven GitHub release workflow for server/agent assets with build
   provenance attestations and optional Windows Authenticode signing
 - [-] Add `govulncheck` and `golangci-lint` (modernize) to `make check`
-- [-] Pre-commit hook: detect `go fix` changes to untracked Go files
+- [x] Pre-commit hook: detect `go fix` changes to untracked Go files
 - [-] Run the visual check in CI, with Chrome as a reference renderer
 - [-] Android agent
 - [-] Session recording (out of v1 scope)

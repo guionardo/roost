@@ -23,7 +23,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 - Coleta de carga de **CPU**, **memória**, **uptime** do host e do agente, e de **todos os sistemas de arquivos montados** (usado, livre e total por ponto de montagem).
 - Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos), com busca por nome/usuário/PID e paginação.
 - Identificação do **processo em primeiro plano** (quando disponível na sessão/ambiente) — **adiada no v1** (ADR-0010).
-- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux e macOS; ConPTY no Windows **adiado para v1.1**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável. As sessões executam como o usuário do agente (não root; ADR-0015) e cada máquina precisa ter o terminal **habilitado explicitamente** (padrão: desabilitado).
+- **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux/macOS; **ConPTY no Windows 10 1809+**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável. As sessões executam como o usuário do agente (não root; ADR-0015) e cada máquina precisa ter o terminal **habilitado explicitamente** (padrão: desabilitado).
 - **Instalação e atualização do agente servidas pelo servidor** (`/download/...`, manifesto assinado com SHA-256; auto-update no Unix e no Windows após a primeira instalação com o instalador atual, ADR-0014/ADR-0016).
 - **Versões** do servidor e do agente visíveis no dashboard.
 
@@ -53,4 +53,4 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 +-----------------------+
 ```
 
-> No v1: atividade (idle/foreground) adiada (ADR-0010); ConPTY do Windows adiado para v1.1 (ADR-0007); atualização do agente via manifesto assinado do servidor (ADR-0014/ADR-0016); terminal exige habilitação por máquina.
+> No v1: atividade (idle/foreground) adiada (ADR-0010); terminal usa PTY no Linux/macOS e ConPTY no Windows 10 1809+ (ADR-0007); atualização do agente via manifesto assinado do servidor (ADR-0014/ADR-0016); terminal exige habilitação por máquina.

@@ -107,7 +107,7 @@ if (process.env.CHROME_PATH) {
     return true;
   });
 } else {
-  console.log("skipping terminal capture; set CHROME_PATH (Obscura does not deliver PTY output)");
+  console.log("skipping terminal capture; set CHROME_PATH (Obscura's WebSocket stub never connects)");
 }
 if (hasTerminalButton) {
   await page.waitForFunction(() => !!document.querySelector(".modal-body .xterm"), { timeout: 15000 });

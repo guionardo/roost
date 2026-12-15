@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; per-machine terminal allowlist added
+- Updated: 2026-12-10; per-machine allowlist; Windows ConPTY implemented
 
 ## Context
 
@@ -14,8 +14,9 @@ channel.
 
 - The dashboard opens a dedicated WS to the server for a terminal session.
 - The server forwards `term_open` to the agent; the agent spawns a shell on a
-  PTY (`creack/pty` on Linux and macOS). **Windows ConPTY is deferred to v1.1** —
-  Windows agents still report metrics/processes, but terminal is unsupported in v1.
+  PTY (`creack/pty` on Linux and macOS). Windows uses **ConPTY** through
+  `golang.org/x/sys/windows` (`CreatePseudoConsole`, `ResizePseudoConsole`,
+  `ClosePseudoConsole`) and runs `%COMSPEC%` (Windows 10 1809+).
 - I/O is relayed as base64 `term_data` frames both ways; resizes are forwarded.
 - **Live only**: no recording, no reconnect/resume. Closing either side tears
   the session down.
@@ -35,7 +36,8 @@ channel.
 
 - No audit trail or session recording (explicitly out of scope).
 - Base64 overhead on interactive traffic is acceptable on LAN.
-- Linux and macOS terminal in v1; Windows waits on ConPTY work.
+- Linux, macOS, and Windows terminal support; Windows requires ConPTY (Windows
+  10 1809+) and the agent binary must satisfy Device Guard/signing policy.
 - Existing machines become terminal-disabled after the upgrade until an operator
   enables them. This is intentional; the live NanoPi machine is enabled.
 - Disabling stops new sessions; an already-open session is not force-closed by

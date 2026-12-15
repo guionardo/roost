@@ -12,10 +12,22 @@ if out=$(gofmt -l .) && [ -n "$out" ]; then
 	exit 1
 fi
 
+# Hash every Go file before/after go fix so untracked files are covered too.
+snapshot_go() {
+	git ls-files -co --exclude-standard -- '*.go' | while IFS= read -r f; do
+		[ -f "$f" ] || continue
+		printf '%s %s\n' "$(git hash-object "$f")" "$f"
+	done
+}
+before=$(mktemp)
+after=$(mktemp)
+trap 'rm -f "$before" "$after"' EXIT
+snapshot_go > "$before"
 go fix ./...
-if ! git diff --quiet -- '*.go'; then
+snapshot_go > "$after"
+if ! cmp -s "$before" "$after"; then
 	echo "go fix changed Go files; run 'make fix' and stage the result:"
-	git diff --stat -- '*.go'
+	diff -u "$before" "$after" || true
 	exit 1
 fi
 
