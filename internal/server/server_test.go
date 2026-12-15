@@ -123,6 +123,17 @@ func TestMetricsHandlerEmitsPerDisk(t *testing.T) {
 	}
 }
 
+func setMachineState(h *Hub, id string, online bool, m protocol.Metrics) {
+	h.mu.Lock()
+	h.state[id] = &machineState{
+		Online:     online,
+		LastSeen:   time.Now(),
+		Metrics:    m,
+		HasMetrics: true,
+	}
+	h.mu.Unlock()
+}
+
 func TestMetricsHandlerIdleSecondsKnownAndUnknown(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {
@@ -131,8 +142,8 @@ func TestMetricsHandlerIdleSecondsKnownAndUnknown(t *testing.T) {
 	known, _, _ := store.AddMachine("known")
 	unknown, _, _ := store.AddMachine("unknown")
 	srv := New(store)
-	srv.Hub.UpdateMetrics(known.ID, protocol.Metrics{IdleSeconds: 42})
-	srv.Hub.UpdateMetrics(unknown.ID, protocol.Metrics{IdleSeconds: -1})
+	setMachineState(srv.Hub, known.ID, true, protocol.Metrics{IdleSeconds: 42})
+	setMachineState(srv.Hub, unknown.ID, true, protocol.Metrics{IdleSeconds: -1})
 
 	rec := httptest.NewRecorder()
 	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -142,6 +153,23 @@ func TestMetricsHandlerIdleSecondsKnownAndUnknown(t *testing.T) {
 	}
 	if strings.Contains(body, `roost_idle_seconds{machine="`+unknown.ID+`"`) {
 		t.Fatalf("unknown idle metric must be omitted:\n%s", body)
+	}
+}
+
+func TestMetricsHandlerOmitsIdleWhenOffline(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	offline, _, _ := store.AddMachine("offline")
+	srv := New(store)
+	setMachineState(srv.Hub, offline.ID, false, protocol.Metrics{IdleSeconds: 42})
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if strings.Contains(body, `roost_idle_seconds{machine="`+offline.ID+`"`) {
+		t.Fatalf("offline idle metric must be omitted:\n%s", body)
 	}
 }
 

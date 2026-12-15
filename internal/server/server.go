@@ -812,7 +812,7 @@ func (s *Server) MetricsHandler() http.Handler {
 			}
 			fmt.Fprintf(w, "roost_uptime_seconds{%s} %d\n", labels, mm.UptimeSeconds)
 			fmt.Fprintf(w, "roost_agent_uptime_seconds{%s} %d\n", labels, mm.AgentUptimeSeconds)
-			if mm.IdleSeconds >= 0 {
+			if st.Online && mm.IdleSeconds >= 0 {
 				fmt.Fprintf(w, "roost_idle_seconds{%s} %g\n", labels, mm.IdleSeconds)
 			}
 		}
