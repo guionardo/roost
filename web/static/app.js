@@ -1,6 +1,7 @@
 const app = document.getElementById("app");
 
 class AuthError extends Error {}
+class MaintenanceError extends Error {}
 
 async function request(path, options = {}) {
   const response = await fetch(path, {
@@ -18,6 +19,7 @@ async function request(path, options = {}) {
       const body = await response.json();
       if (body.error) message = body.error;
     } catch {}
+    if (response.status === 503 && message === "maintenance mode") throw new MaintenanceError(message);
     throw new Error(message);
   }
   if (response.status === 204) return null;
@@ -27,7 +29,9 @@ async function request(path, options = {}) {
 const api = {
   health: () => request("/healthz"),
   server: () => request("/api/server"),
+  authConfig: () => request("/api/auth/config"),
   me: () => request("/api/me"),
+  maintenance: (enabled) => request("/api/maintenance", { method: "POST", body: JSON.stringify({ enabled }) }),
   login: (username, password) =>
     request("/api/login", { method: "POST", body: JSON.stringify({ username, password }) }),
   logout: () => request("/api/logout", { method: "POST" }),
@@ -78,12 +82,41 @@ function render(node) {
 
 let session = false;
 let serverVersion = "";
+let authConfig = { mode: "local" };
+let authMode = "local";
+let providerName = "SSO";
+let currentUser = null;
 let pollTimer = null;
 let pollGeneration = 0;
 let liveSocket = null;
 let liveRefresh = null;
 let liveTimer = null;
 let liveReconnect = null;
+
+function canManageMachines() {
+  return currentUser?.role === "operator" || currentUser?.role === "admin";
+}
+
+function isAdmin() {
+  return currentUser?.role === "admin";
+}
+
+function applyAuthConfig(config) {
+  if (!config) return;
+  authConfig = config;
+  authMode = config.mode || "local";
+  providerName = config.provider || "SSO";
+}
+
+async function loadCurrentUser() {
+  const me = await api.me();
+  currentUser = me;
+  if (me.mode) {
+    authMode = me.mode;
+    authConfig.mode = me.mode;
+  }
+  return me;
+}
 
 function stopPolling() {
   pollGeneration++;
@@ -163,6 +196,10 @@ function startPolling(refresh, interval = 15000) {
         session = false;
         stopPolling();
         renderLogin("Session expired");
+        return;
+      }
+      if (error instanceof MaintenanceError) {
+        renderMaintenance();
         return;
       }
       showError(error.message || String(error));
@@ -253,20 +290,84 @@ function activityBadge(m) {
 }
 
 function topbar() {
+  const actions = h("div", { class: "actions" });
+  if (currentUser) {
+    actions.append(h("span", { class: "muted user-label", title: currentUser.name || currentUser.username }, `${currentUser.username} (${currentUser.role})`));
+  }
+  if (currentUser?.maintenance) {
+    actions.append(h("span", { class: "badge maintenance" }, "maintenance"));
+  }
+  if (isAdmin()) {
+    actions.append(
+      h(
+        "button",
+        { class: currentUser.maintenance ? "warning" : "ghost", onClick: toggleMaintenance },
+        currentUser.maintenance ? "Disable maintenance" : "Enable maintenance",
+      ),
+    );
+  }
+  if (authMode !== "oidc") {
+    actions.append(h("button", { class: "ghost", onClick: openPassword }, "Password"));
+  }
+  actions.append(h("button", { class: "ghost", onClick: signOut }, "Sign out"));
   return h(
     "header",
-    { class: "topbar" },
+    { class: "topbar", id: "topbar" },
     h(
       "a",
       { class: "brand", href: "#/" },
       "Roost",
       serverVersion ? h("span", { class: "brand-version" }, " " + serverVersion) : null,
     ),
+    actions,
+  );
+}
+
+function maintenanceBanner() {
+  return h(
+    "p",
+    { class: "notice maintenance-banner", id: "maintenance-banner", role: "status", hidden: !currentUser?.maintenance },
+    "Maintenance mode is active. Only administrators can access Roost.",
+  );
+}
+
+function refreshMaintenanceUI() {
+  const old = document.getElementById("topbar");
+  if (old) old.replaceWith(topbar());
+  const banner = document.getElementById("maintenance-banner");
+  if (banner) banner.hidden = !currentUser?.maintenance;
+}
+
+async function toggleMaintenance() {
+  if (!isAdmin()) return;
+  try {
+    const result = await api.maintenance(!currentUser.maintenance);
+    currentUser.maintenance = Boolean(result.maintenance);
+    authConfig.maintenance = currentUser.maintenance;
+    refreshMaintenanceUI();
+  } catch (error) {
+    if (error instanceof MaintenanceError) return;
+    alert(error.message);
+  }
+}
+
+function renderMaintenance() {
+  session = false;
+  stopPolling();
+  disconnectLive();
+  closeTerminal();
+  render(
     h(
       "div",
-      { class: "actions" },
-      h("button", { class: "ghost", onClick: openPassword }, "Password"),
-      h("button", { class: "ghost", onClick: signOut }, "Sign out"),
+      { class: "center" },
+      h(
+        "div",
+        { class: "card login" },
+        h("h1", {}, "Roost"),
+        h("p", { class: "notice" }, "Maintenance mode is active. Roost is temporarily unavailable; please try again later."),
+        h("button", { class: "primary", onClick: () => route() }, "Retry"),
+        h("button", { class: "ghost", onClick: signOut }, "Sign out"),
+      ),
     ),
   );
 }
@@ -276,6 +377,7 @@ async function signOut() {
     await api.logout();
   } catch {}
   session = false;
+  currentUser = null;
   stopPolling();
   disconnectLive();
   history.replaceState(null, "", location.pathname);
@@ -295,6 +397,7 @@ async function signIn(event) {
   try {
     await api.login(username, password);
     session = true;
+    await loadCurrentUser();
     go("#/");
   } catch (error) {
     const box = document.getElementById("error");
@@ -305,32 +408,55 @@ async function signIn(event) {
   }
 }
 
-function renderLogin(message = "") {
+async function renderLogin(message = "") {
   session = false;
+  currentUser = null;
   stopPolling();
   disconnectLive();
   closeTerminal();
-  const form = h(
-    "form",
-    { class: "card login", onSubmit: signIn },
+  try {
+    applyAuthConfig(await api.authConfig());
+  } catch {}
+  const maintenance =
+    Boolean(authConfig.maintenance) || new URLSearchParams(location.search).get("maintenance") === "1";
+  const intro = [
     h("h1", {}, "Roost"),
     h("p", { class: "muted" }, "Sign in to monitor your machines."),
-    h(
-      "label",
-      {},
-      "Username",
-      h("input", { name: "username", autocomplete: "username", placeholder: "username", required: true, autofocus: true }),
-    ),
-    h(
-      "label",
-      {},
-      "Password",
-      h("input", { name: "password", type: "password", autocomplete: "current-password", placeholder: "password", required: true }),
-    ),
-    h("p", { class: "error", id: "error", hidden: !message }, message),
-    h("button", { type: "submit", class: "primary" }, "Sign in"),
-  );
-  render(h("div", { class: "center" }, form));
+  ];
+  if (maintenance) {
+    intro.push(h("p", { class: "notice", role: "status" }, "Maintenance mode is active. Only administrators can sign in."));
+  }
+  let login;
+  if (authMode === "oidc") {
+    login = h(
+      "div",
+      { class: "card login" },
+      ...intro,
+      h("a", { class: "primary", href: "/auth/login" }, `Sign in with ${providerName}`),
+      h("p", { class: "error", id: "error", hidden: !message }, message),
+    );
+  } else {
+    login = h(
+      "form",
+      { class: "card login", onSubmit: signIn },
+      ...intro,
+      h(
+        "label",
+        {},
+        "Username",
+        h("input", { name: "username", autocomplete: "username", placeholder: "username", required: true, autofocus: true }),
+      ),
+      h(
+        "label",
+        {},
+        "Password",
+        h("input", { name: "password", type: "password", autocomplete: "current-password", placeholder: "password", required: true }),
+      ),
+      h("p", { class: "error", id: "error", hidden: !message }, message),
+      h("button", { type: "submit", class: "primary" }, "Sign in"),
+    );
+  }
+  render(h("div", { class: "center" }, login));
 }
 
 function emptyState() {
@@ -1017,6 +1143,7 @@ function renderList() {
       h(
         "main",
         { class: "page" },
+        maintenanceBanner(),
         h(
           "div",
           { class: "page-head" },
@@ -1025,8 +1152,8 @@ function renderList() {
             "div",
             { class: "actions" },
             h("span", { class: "muted", id: "count" }, ""),
-            h("button", { onClick: checkAllAgentUpdates }, "Check updates"),
-            h("button", { onClick: openAddMachine }, "Add machine"),
+            canManageMachines() ? h("button", { onClick: checkAllAgentUpdates }, "Check updates") : null,
+            canManageMachines() ? h("button", { onClick: openAddMachine }, "Add machine") : null,
           ),
         ),
         serverLine,
@@ -1239,6 +1366,7 @@ function renderDetail(id) {
       h(
         "main",
         { class: "page" },
+        maintenanceBanner(),
         h("a", { class: "back", href: "#/" }, "← Machines"),
         h(
           "div",
@@ -1247,11 +1375,11 @@ function renderDetail(id) {
           h(
             "div",
             { class: "actions" },
-            terminalButton,
-            allowButton,
-            h("button", { onClick: () => checkAgentUpdate(id) }, "Check update"),
-            h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token"),
-            h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete"),
+            canManageMachines() ? terminalButton : null,
+            canManageMachines() ? allowButton : null,
+            canManageMachines() ? h("button", { onClick: () => checkAgentUpdate(id) }, "Check update") : null,
+            canManageMachines() ? h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token") : null,
+            canManageMachines() ? h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete") : null,
           ),
         ),
         errorBox(),
@@ -1280,12 +1408,20 @@ async function route() {
   closeTerminal();
   if (!session) {
     try {
-      await api.me();
+      await loadCurrentUser();
       session = true;
-    } catch {
+    } catch (error) {
+      if (error instanceof MaintenanceError) {
+        renderMaintenance();
+        return;
+      }
       renderLogin();
       return;
     }
+  }
+  if (currentUser?.maintenance && !isAdmin()) {
+    renderMaintenance();
+    return;
   }
   const hash = location.hash || "#/";
   if (hash.startsWith("#/m/")) {
@@ -1305,7 +1441,10 @@ async function boot() {
     const info = await api.health();
     serverVersion = info.version || "";
   } catch {}
-  route();
+  try {
+    applyAuthConfig(await api.authConfig());
+  } catch {}
+  await route();
 }
 
 boot();
