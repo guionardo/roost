@@ -144,7 +144,12 @@ func TestSetModeAndRoleValidation(t *testing.T) {
 
 func TestRequireRole(t *testing.T) {
 	a := newAuth(t)
-	viewer := a.RequireRole(RoleViewer, RoleOperator, RoleAdmin)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	viewer := a.RequireRole(RoleViewer, RoleOperator, RoleAdmin)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if roleFrom(r.Context()) != RoleViewer {
+			t.Errorf("roleFrom = %q, want %q", roleFrom(r.Context()), RoleViewer)
+		}
+		w.WriteHeader(204)
+	}))
 	readsViewer, _ := a.issue("v", "Viewer", RoleViewer)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.AddCookie(&http.Cookie{Name: cookieName, Value: readsViewer})
