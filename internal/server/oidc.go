@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
@@ -205,13 +206,20 @@ func (a *Auth) OIDCLogin(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "oidc authentication disabled"})
 		return
 	}
+	key := oidcLoginKey(a.clientIP(r))
+	if !a.throttle(w, key) {
+		return
+	}
+	a.fail(key)
 	state, err := randomOIDCToken()
 	if err != nil {
+		slog.Warn("oidc login failed", "reason", "state token")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login failed"})
 		return
 	}
 	nonce, err := randomOIDCToken()
 	if err != nil {
+		slog.Warn("oidc login failed", "reason", "nonce token")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login failed"})
 		return
 	}
@@ -234,61 +242,74 @@ func (a *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "oidc authentication disabled"})
 		return
 	}
+	ip := a.clientIP(r)
+	key := oidcCallbackKey(ip)
+	if !a.throttle(w, key) {
+		return
+	}
+	reject := func(msg string) {
+		a.fail(key)
+		slog.Warn("oidc callback rejected", "reason", msg)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+	}
 	a.clearOIDCAuthCookies(w, r)
 
 	query := r.URL.Query()
 	state := query.Get("state")
 	stateCookie := cookieValue(r, oidcStateCookieName)
 	if state == "" || stateCookie == "" || subtle.ConstantTimeCompare([]byte(state), []byte(stateCookie)) != 1 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid state"})
+		reject("invalid state")
 		return
 	}
 	nonce := cookieValue(r, oidcNonceCookieName)
 	verifier := cookieValue(r, oidcVerifierCookieName)
 	code := query.Get("code")
 	if nonce == "" || verifier == "" || code == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		reject("invalid request")
 		return
 	}
 
 	token, err := rt.oauth.Exchange(r.Context(), code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "token exchange failed"})
+		reject("token exchange failed")
 		return
 	}
 	rawIDToken, ok := token.Extra("id_token").(string)
 	if !ok || rawIDToken == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing id token"})
+		reject("missing id token")
 		return
 	}
 	idToken, err := rt.verifier.Verify(r.Context(), rawIDToken)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id token"})
+		reject("invalid id token")
 		return
 	}
 	var claims map[string]any
 	if err := idToken.Claims(&claims); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id token claims"})
+		reject("invalid id token claims")
 		return
 	}
 	tokenNonce, _ := claims["nonce"].(string)
 	if tokenNonce == "" || subtle.ConstantTimeCompare([]byte(tokenNonce), []byte(nonce)) != 1 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid nonce"})
+		reject("invalid nonce")
 		return
 	}
 
 	role, ok := resolveRole(claims, rt.cfg.RoleClaim, rt.cfg.RoleMap)
 	if !ok {
+		a.fail(key)
+		slog.Warn("oidc callback rejected", "reason", "no mapped role")
 		writeOIDCAccessDenied(w)
 		return
 	}
 	if a.store.Maintenance() && role != RoleAdmin {
+		slog.Warn("oidc callback rejected", "reason", "maintenance mode")
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "maintenance mode"})
 		return
 	}
 	username := firstOIDCClaim(claims, "preferred_username", "email", "sub")
 	if username == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing user identity"})
+		reject("missing user identity")
 		return
 	}
 	name := firstOIDCClaim(claims, "name")
@@ -297,9 +318,12 @@ func (a *Auth) OIDCCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	sessionToken, err := a.issue(username, name, role)
 	if err != nil {
+		slog.Warn("oidc callback rejected", "reason", "session issue failed")
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login failed"})
 		return
 	}
+	a.reset(oidcLoginKey(ip))
+	a.reset(key)
 	http.SetCookie(w, &http.Cookie{
 		Name:     cookieName,
 		Value:    sessionToken,

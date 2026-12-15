@@ -149,9 +149,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := a.clientIP(r)
-	if allowed, retry := a.allow(key); !allowed {
-		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retry.Seconds()))))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
+	if !a.throttle(w, key) {
 		return
 	}
 
@@ -165,6 +163,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !a.store.CheckUser(req.Username, req.Password) {
 		a.fail(key)
+		slog.Warn("local login rejected", "username", req.Username, "ip", key)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 		return
 	}
@@ -186,6 +185,20 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusOK, map[string]string{"username": req.Username})
 }
+
+// throttle writes a 429 with Retry-After when key is over the attempt limit.
+func (a *Auth) throttle(w http.ResponseWriter, key string) bool {
+	allowed, retry := a.allow(key)
+	if allowed {
+		return true
+	}
+	w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retry.Seconds()))))
+	writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many attempts"})
+	return false
+}
+
+func oidcLoginKey(ip string) string    { return "oidc-login:" + ip }
+func oidcCallbackKey(ip string) string { return "oidc-callback:" + ip }
 
 func (a *Auth) allow(key string) (bool, time.Duration) {
 	a.mu.Lock()

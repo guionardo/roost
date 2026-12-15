@@ -60,16 +60,16 @@ func New(store *Store) *Server {
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
 			WriteBufferSize: 4096,
-			CheckOrigin:     func(*http.Request) bool { return true },
 		},
 	}
+	s.upgrader.CheckOrigin = s.allowedOrigin
 	s.Hub.SetOnChange(s.broadcastLive)
 	s.routes()
 	return s
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	s.mux.ServeHTTP(w, r)
+	securityHeaders(s.originGuard(s.mux)).ServeHTTP(w, r)
 }
 
 func (s *Server) routes() {
