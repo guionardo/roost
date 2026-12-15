@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -35,8 +36,12 @@ func TestAuthLoginAndRequire(t *testing.T) {
 	if len(cookies) == 0 {
 		t.Fatal("login should set a cookie")
 	}
-	if _, err := a.parse(cookies[0].Value); err != nil {
+	s, err := a.parse(cookies[0].Value)
+	if err != nil {
 		t.Fatalf("issued token should parse: %v", err)
+	}
+	if s.Username != "u" || s.Name != "u" || s.Role != RoleAdmin || s.Mode != AuthModeLocal {
+		t.Fatalf("local login session = %+v", s)
 	}
 
 	protected := a.Require(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +63,130 @@ func TestAuthLoginAndRequire(t *testing.T) {
 	protected.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/me", nil))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("missing cookie status = %d", rec.Code)
+	}
+}
+
+func TestSessionIncludesRoleModeAndExpiry(t *testing.T) {
+	a := newAuth(t)
+	token, err := a.issue("alice", "Alice", RoleAdmin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := a.parse(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Username != "alice" || s.Name != "Alice" || s.Role != RoleAdmin || s.Mode != AuthModeLocal || time.Until(s.ExpiresAt) < time.Hour {
+		t.Fatalf("session = %+v", s)
+	}
+}
+
+func TestSessionRejectsWrongModeOrRole(t *testing.T) {
+	a := newAuth(t)
+	if err := a.SetMode(AuthModeOIDC); err != nil {
+		t.Fatal(err)
+	}
+	// token issued for local mode must be rejected after switching to oidc
+	aLocal := newAuth(t)
+	token, _ := aLocal.issue("alice", "Alice", RoleAdmin)
+	if _, err := a.parse(token); err == nil {
+		t.Fatal("local-mode token accepted in oidc mode")
+	}
+	if err := aLocal.SetMode(AuthModeOIDC); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := aLocal.parse(token); err == nil {
+		t.Fatal("local-mode token accepted in oidc mode with same secret")
+	}
+	if err := aLocal.SetMode(AuthModeLocal); err != nil {
+		t.Fatal(err)
+	}
+	// unknown role token must be rejected
+	bad, _ := aLocal.issue("bob", "Bob", Role("superuser"))
+	if _, err := aLocal.parse(bad); err == nil {
+		t.Fatal("unknown role accepted")
+	}
+}
+
+func TestSetModeAndRoleValidation(t *testing.T) {
+	a := newAuth(t)
+	if a.Mode() != AuthModeLocal {
+		t.Fatalf("default mode = %q", a.Mode())
+	}
+	if err := a.SetMode("bogus"); err == nil {
+		t.Fatal("unknown mode accepted")
+	}
+	if a.Mode() != AuthModeLocal {
+		t.Fatalf("mode changed after invalid SetMode: %q", a.Mode())
+	}
+	if err := a.SetMode(AuthModeOIDC); err != nil {
+		t.Fatal(err)
+	}
+	if a.Mode() != AuthModeOIDC {
+		t.Fatalf("mode = %q", a.Mode())
+	}
+	for _, tc := range []struct {
+		in   string
+		want bool
+	}{
+		{"admin", true},
+		{"operator", true},
+		{"viewer", true},
+		{"superuser", false},
+		{"", false},
+	} {
+		role, ok := parseRole(tc.in)
+		if ok != tc.want || Role(tc.in).Valid() != tc.want {
+			t.Fatalf("parseRole(%q) = %q, %v; Valid = %v", tc.in, role, ok, Role(tc.in).Valid())
+		}
+	}
+}
+
+func TestRequireRole(t *testing.T) {
+	a := newAuth(t)
+	viewer := a.RequireRole(RoleViewer, RoleOperator, RoleAdmin)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	readsViewer, _ := a.issue("v", "Viewer", RoleViewer)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: readsViewer})
+	rec := httptest.NewRecorder()
+	viewer.ServeHTTP(rec, req)
+	if rec.Code != 204 {
+		t.Fatalf("viewer read status = %d", rec.Code)
+	}
+
+	opsOnly := a.RequireRole(RoleOperator, RoleAdmin)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) }))
+	rec = httptest.NewRecorder()
+	opsOnly.ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("viewer write status = %d", rec.Code)
+	}
+
+	rec = httptest.NewRecorder()
+	opsOnly.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("missing session status = %d", rec.Code)
+	}
+}
+
+func TestAuthMeReturnsSessionFields(t *testing.T) {
+	a := newAuth(t)
+	token, err := a.issue("alice", "Alice", RoleOperator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/me", nil)
+	req.AddCookie(&http.Cookie{Name: cookieName, Value: token})
+	rec := httptest.NewRecorder()
+	a.Require(http.HandlerFunc(a.Me)).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("me status = %d", rec.Code)
+	}
+	var got map[string]string
+	if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got["username"] != "alice" || got["name"] != "Alice" || got["role"] != "operator" || got["mode"] != AuthModeLocal {
+		t.Fatalf("me = %v", got)
 	}
 }
 
@@ -142,7 +271,7 @@ func TestAuthClientIPHonorsProxyOnlyWhenTrusted(t *testing.T) {
 func TestAuthChangePassword(t *testing.T) {
 	a := newAuth(t)
 	req := httptest.NewRequest(http.MethodPost, "/api/password", strings.NewReader(`{"current_password":"wrong","new_password":"newpass123"}`))
-	req = req.WithContext(context.WithValue(req.Context(), userKey, "u"))
+	req = req.WithContext(context.WithValue(req.Context(), userKey, Session{Username: "u", Name: "u", Role: RoleAdmin, Mode: AuthModeLocal}))
 	rec := httptest.NewRecorder()
 	a.ChangePassword(rec, req)
 	if rec.Code != http.StatusUnauthorized {
@@ -150,7 +279,7 @@ func TestAuthChangePassword(t *testing.T) {
 	}
 
 	req = httptest.NewRequest(http.MethodPost, "/api/password", strings.NewReader(`{"current_password":"p","new_password":"newpass123"}`))
-	req = req.WithContext(context.WithValue(req.Context(), userKey, "u"))
+	req = req.WithContext(context.WithValue(req.Context(), userKey, Session{Username: "u", Name: "u", Role: RoleAdmin, Mode: AuthModeLocal}))
 	rec = httptest.NewRecorder()
 	a.ChangePassword(rec, req)
 	if rec.Code != http.StatusNoContent {
@@ -161,5 +290,32 @@ func TestAuthChangePassword(t *testing.T) {
 	}
 	if len(rec.Result().Cookies()) == 0 {
 		t.Fatal("password change should clear the cookie")
+	}
+}
+
+func TestAuthOIDCModeDisablesLocalLoginAndPassword(t *testing.T) {
+	a := newAuth(t)
+	if err := a.SetMode(AuthModeOIDC); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(`{"username":"u","password":"p"}`))
+	rec := httptest.NewRecorder()
+	a.Login(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("oidc local login status = %d", rec.Code)
+	}
+	if len(rec.Result().Cookies()) != 0 {
+		t.Fatal("disabled login must not set a cookie")
+	}
+
+	req = httptest.NewRequest(http.MethodPost, "/api/password", strings.NewReader(`{"current_password":"p","new_password":"newpass123"}`))
+	req = req.WithContext(context.WithValue(req.Context(), userKey, Session{Username: "u", Name: "u", Role: RoleAdmin, Mode: AuthModeOIDC}))
+	rec = httptest.NewRecorder()
+	a.ChangePassword(rec, req)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("oidc password change status = %d", rec.Code)
+	}
+	if !a.store.CheckUser("u", "p") {
+		t.Fatal("password must not change in oidc mode")
 	}
 }

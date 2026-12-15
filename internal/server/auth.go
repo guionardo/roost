@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,16 +16,36 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 )
 
-const cookieName = "roost_session"
+const (
+	cookieName    = "roost_session"
+	AuthModeLocal = "local"
+	AuthModeOIDC  = "oidc"
+)
 
 type Auth struct {
 	store       *Store
 	ttl         time.Duration
 	trustProxy  bool
+	mode        string
 	mu          sync.Mutex
 	attempts    map[string]*attempt
 	maxFailures int
 	window      time.Duration
+}
+
+type Session struct {
+	Username  string
+	Name      string
+	Role      Role
+	Mode      string
+	ExpiresAt time.Time
+}
+
+type sessionClaims struct {
+	jwt.RegisteredClaims
+	Name string `json:"name"`
+	Role Role   `json:"role"`
+	Mode string `json:"auth_mode"`
 }
 
 type attempt struct {
@@ -36,6 +57,7 @@ func NewAuth(store *Store) *Auth {
 	a := &Auth{
 		store:       store,
 		ttl:         12 * time.Hour,
+		mode:        AuthModeLocal,
 		attempts:    map[string]*attempt{},
 		maxFailures: 5,
 		window:      time.Minute,
@@ -50,41 +72,80 @@ func NewAuth(store *Store) *Auth {
 // unless every request comes through a trusted reverse proxy.
 func (a *Auth) SetTrustProxy(trust bool) { a.trustProxy = trust }
 
-func (a *Auth) issue(username string) (string, error) {
+func (a *Auth) SetMode(mode string) error {
+	if mode != AuthModeLocal && mode != AuthModeOIDC {
+		return errors.New("unknown auth mode")
+	}
+	a.mode = mode
+	return nil
+}
+
+func (a *Auth) Mode() string { return a.mode }
+
+func (a *Auth) issue(username, name string, role Role) (string, error) {
 	now := time.Now()
-	claims := jwt.RegisteredClaims{
+	claims := sessionClaims{
 		Subject:   username,
 		IssuedAt:  jwt.NewNumericDate(now),
 		ExpiresAt: jwt.NewNumericDate(now.Add(a.ttl)),
+		Name:      name,
+		Role:      role,
+		Mode:      a.mode,
 	}
 	t := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return t.SignedString(a.store.JWTSecret())
 }
 
-func (a *Auth) parse(token string) (string, error) {
-	var claims jwt.RegisteredClaims
+func (a *Auth) parse(token string) (Session, error) {
+	var claims sessionClaims
 	_, err := jwt.ParseWithClaims(token, &claims, func(t *jwt.Token) (any, error) {
 		return a.store.JWTSecret(), nil
-	}, jwt.WithValidMethods([]string{"HS256"}))
+	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 	if err != nil {
-		return "", err
+		return Session{}, err
 	}
 	if claims.Subject == "" {
-		return "", errors.New("empty subject")
+		return Session{}, errors.New("empty subject")
 	}
-	return claims.Subject, nil
+	if !claims.Role.Valid() {
+		return Session{}, errors.New("invalid role")
+	}
+	if claims.Mode != a.mode {
+		return Session{}, errors.New("auth mode mismatch")
+	}
+	return Session{
+		Username:  claims.Subject,
+		Name:      claims.Name,
+		Role:      claims.Role,
+		Mode:      claims.Mode,
+		ExpiresAt: claims.ExpiresAt.Time,
+	}, nil
 }
 
 type ctxKey int
 
 const userKey ctxKey = 0
 
+func sessionFrom(ctx context.Context) (Session, bool) {
+	s, ok := ctx.Value(userKey).(Session)
+	return s, ok
+}
+
+func roleFrom(ctx context.Context) Role {
+	s, _ := sessionFrom(ctx)
+	return s.Role
+}
+
 func usernameFrom(ctx context.Context) string {
-	u, _ := ctx.Value(userKey).(string)
-	return u
+	s, _ := sessionFrom(ctx)
+	return s.Username
 }
 
 func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
+	if a.mode != AuthModeLocal {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "local authentication disabled"})
+		return
+	}
 	key := a.clientIP(r)
 	if allowed, retry := a.allow(key); !allowed {
 		w.Header().Set("Retry-After", strconv.Itoa(max(1, int(retry.Seconds()))))
@@ -107,7 +168,7 @@ func (a *Auth) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	a.reset(key)
 
-	token, err := a.issue(req.Username)
+	token, err := a.issue(req.Username, req.Username, RoleAdmin)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "login failed"})
 		return
@@ -204,6 +265,10 @@ func (a *Auth) clientIP(r *http.Request) string {
 }
 
 func (a *Auth) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	if a.mode != AuthModeLocal {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "local authentication disabled"})
+		return
+	}
 	var req struct {
 		Current string `json:"current_password"`
 		New     string `json:"new_password"`
@@ -251,24 +316,55 @@ func (a *Auth) Logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Auth) Me(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"username": usernameFrom(r.Context())})
+	s, _ := sessionFrom(r.Context())
+	writeJSON(w, http.StatusOK, map[string]string{
+		"username": s.Username,
+		"name":     s.Name,
+		"role":     string(s.Role),
+		"mode":     s.Mode,
+	})
+}
+
+func (a *Auth) sessionFromRequest(r *http.Request) (Session, bool) {
+	c, err := r.Cookie(cookieName)
+	if err != nil {
+		return Session{}, false
+	}
+	s, err := a.parse(c.Value)
+	if err != nil {
+		return Session{}, false
+	}
+	return s, true
 }
 
 // Require rejects requests without a valid session cookie.
 func (a *Auth) Require(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(cookieName)
-		if err != nil {
+		s, ok := a.sessionFromRequest(r)
+		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
-		user, err := a.parse(c.Value)
-		if err != nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-			return
-		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, user)))
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, s)))
 	})
+}
+
+// RequireRole authenticates then enforces role membership.
+func (a *Auth) RequireRole(roles ...Role) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			s, ok := a.sessionFromRequest(r)
+			if !ok {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				return
+			}
+			if !slices.Contains(roles, s.Role) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), userKey, s)))
+		})
+	}
 }
 
 // requestIsHTTPS is true under direct TLS, or behind a trusted proxy.
