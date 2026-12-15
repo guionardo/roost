@@ -7,7 +7,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 
 > Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS; ADR-0014 define a atualização do agente; ADR-0015 define os usuários de serviço não-root).
 
-> **Status (2026-12-09):** v1 implementado e em teste na NanoPi (servidor + agente, Prometheus/Grafana conectados). Ver [`ROADMAP.md`](./ROADMAP.md).
+> **Status (2026-12-15):** v1 implementado e em teste na NanoPi (servidor + agente, Prometheus/Grafana conectados); autenticação v2.0 (modos local/OIDC, papéis e manutenção) implementada. Ver [`ROADMAP.md`](./ROADMAP.md).
 
 ### Premissas de operação
 - Rodar com **baixo consumo de memória e CPU**, inclusive em hardware modesto ou nós compartilhados com outros serviços.
@@ -18,7 +18,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 
 ## 2. Escopo do MVP (v1)
 ### Incluído no v1
-- Autenticação local simples (usuário/senha ou token de sessão) e listagem de máquinas registradas.
+- Autenticação local simples (usuário/senha ou token de sessão; modo padrão de admin único, ADR-0005) e listagem de máquinas registradas.
 - Status de conexão (`online`/`offline`), *last seen* e métrica de ociosidade do usuário (`active`/`inactive`/`unknown`; limiar de 5 min) — best-effort, histórico durável no Grafana (ADR-0010).
 - Coleta de carga de **CPU**, **memória**, **uptime** do host e do agente, e de **todos os sistemas de arquivos montados** (usado, livre e total por ponto de montagem).
 - Listagem de **processos em execução** (sob demanda ou em intervalo maior para economizar recursos), com busca por nome/usuário/PID e paginação.
@@ -26,6 +26,14 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 - **Terminal remoto** integrado ao dashboard via canal do agente (PTY no Linux/macOS; **ConPTY no Windows 10 1809+**, ADR-0007), além da opção de conviver com **SSH direto** quando aplicável. As sessões executam como o usuário do agente (não root; ADR-0015) e cada máquina precisa ter o terminal **habilitado explicitamente** (padrão: desabilitado).
 - **Instalação e atualização do agente servidas pelo servidor** (`/download/...`, manifesto assinado com SHA-256; auto-update no Unix e no Windows após a primeira instalação com o instalador atual, ADR-0014/ADR-0016).
 - **Versões** do servidor e do agente visíveis no dashboard.
+
+### v2.0 — Autenticação para exposição pública (implementado)
+
+- Modos explícitos `local` (admin único, retrocompatível) ou `oidc` (Keycloak/OpenID Connect); sem login misto (ADR-0005).
+- Papéis fixos `admin`, `operator` e `viewer`: `admin`/`operator` controlam máquinas e terminal; `viewer` é somente leitura; sem ACL por máquina.
+- Login OIDC via Authorization Code + PKCE com state/nonce, mapeamento de papéis a partir do ID token e negação (403, sem cookie de sessão) de usuários sem papel mapeado.
+- Modo manutenção global persistido no control store, exclusivo de `admin`: não-admins recebem 503 e WebSockets abertos (live e terminal) são encerrados; sessões WebSocket também expiram com o JWT.
+- Hardening: cookies `HttpOnly`/`SameSite=Lax`/`Secure` atrás de HTTPS ou proxy confiável (`-trust-proxy`), validação de `Origin`, CSP/cabeçalhos de segurança, throttle de login/OIDC e tokens de agente por máquina.
 
 ### Fora do v1 (evitar complexidade e bloat)
 - Suporte a Intel AMT / MPS, broker MQTT interno, modo *multiserver* ou sistema de plugins.

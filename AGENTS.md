@@ -69,6 +69,29 @@ GOOS=windows GOARCH=amd64 go build -o roost-agent.exe ./cmd/agent
 Run the server with `GOGC=50` and `GOMEMLIMIT=64MiB` (or rely on
 `runtime/debug.SetMemoryLimit`) on low-spec hardware.
 
+## Auth configuration (ADR-0005)
+
+- `-auth-mode local|oidc` (`ROOST_AUTH_MODE`, default `local`): local is the
+  unchanged single-admin bcrypt login; oidc uses Keycloak/OpenID Connect.
+  Modes are mutually exclusive; there is no mixed login.
+- OIDC flags with `ROOST_OIDC_*` env fallbacks: `-oidc-issuer`, `-oidc-client-id`,
+  `-oidc-redirect-url`, `-oidc-role-claim` (default `realm_access.roles`),
+  `-oidc-role-map` (comma-separated `claimValue=role`, default identity map
+  for `admin`/`operator`/`viewer`; a custom map replaces it), `-oidc-provider-name`
+  (default `SSO`). The client secret comes only from `ROOST_OIDC_CLIENT_SECRET`
+  or `-oidc-client-secret-file` (file takes precedence); never argv.
+- `-trust-proxy` / `ROOST_TRUST_PROXY=1` honors `X-Forwarded-Proto`,
+  `CF-Connecting-IP`, `X-Real-IP`, `X-Forwarded-For` behind a trusted reverse
+  proxy/Cloudflare Tunnel; leave it off for direct LAN access.
+- Roles: `admin` and `operator` share machine control (including terminal);
+  `viewer` is read-only; `admin` also toggles maintenance and changes the local
+  password. Unmapped OIDC roles are denied with 403 and no session cookie.
+- Maintenance: admin-only `POST /api/maintenance {"enabled":bool}`, persisted in
+  `control.json`; non-admin requests get 503 `{"error":"maintenance mode"}` and
+  open non-admin WebSockets are closed.
+- Keycloak/client setup and secret handling are in
+  [`deploy/README.md`](./deploy/README.md#authentication).
+
 ## Visual check (dev only)
 
 The dashboard is validated with [Obscura](https://github.com/h4ckf0r0day/obscura),
@@ -106,7 +129,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 - **No Node.js in the release path.** The dashboard is plain static assets
   (ADR-0013); `go build` alone produces the complete binary.
 - **Dependencies are a budget.** Server-side allow-list: `gorilla/websocket`,
-  `golang-jwt/jwt/v5`, `golang.org/x/crypto` (bcrypt). Agent may additionally use
+  `golang-jwt/jwt/v5`, `golang.org/x/crypto` (bcrypt),
+  `github.com/coreos/go-oidc/v3` (with transitive `go-jose/v4`), and
+  `golang.org/x/oauth2` (ADR-0005). Agent may additionally use
   `github.com/shirou/gopsutil/v4`, `github.com/creack/pty`,
   `github.com/guionardo/go/mid` (ADR-0012), and `github.com/lextoumbourou/idle`
   with its transitive `purego`, `godbus/dbus/v5`, and `jezek/xgb` (ADR-0010).
@@ -128,12 +153,26 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   `ROOST_METRICS_TOKEN` (ADR-0004). The same endpoint exposes server uptime,
   goroutines, RSS, heap, and GC counters. Disk metrics are emitted per mounted
   filesystem with `device`, `mountpoint`, and `fstype` labels.
-- Sessions are HS256 JWTs in `HttpOnly` cookies; agent tokens are 32-byte random
-  secrets stored only as SHA-256 hashes (ADR-0005). The dashboard can rotate the
-  password, which rotates the JWT secret and signs out every session.
-- `/healthz` is unauthenticated (status + version); login failures are limited
-  to 5 per minute per client IP and persisted across restarts. Forwarded client
-  headers are honored only with `-trust-proxy`.
+- Sessions are HS256 JWTs (12 h, `sub`/`name`/`role`/`auth_mode` claims) in
+  `HttpOnly` `SameSite=Lax` cookies (`Secure` over TLS or trusted-proxy HTTPS);
+  agent tokens are 32-byte random secrets stored only as SHA-256 hashes
+  (ADR-0005). Local mode is the single-admin bcrypt login; OIDC mode uses
+  Authorization Code + PKCE via `go-oidc`/`x/oauth2` with state/nonce cookies and
+  maps ID-token role claims to `admin`/`operator`/`viewer` (highest wins,
+  unmapped denied 403). Viewers are read-only; admin/operator control machines
+  and terminal. Local password change rotates the JWT secret and signs out every
+  session; it and local login are disabled in OIDC mode.
+- Maintenance mode is a persistent admin-only flag (`POST /api/maintenance`);
+  while on, non-admin HTTP/WS get 503 `{"error":"maintenance mode"}`, open
+  non-admin live/terminal WebSockets are closed (terminal sends `term_close` to
+  the agent), and admins are unaffected. Browser WebSockets also close at JWT
+  expiry through the same connection registry.
+- `/healthz`, `/api/auth/config` and `/download/...` are unauthenticated; local
+  login failures and OIDC login/callback attempts are limited to 5 per minute per
+  client IP and persisted across restarts. Origin is checked on state-changing
+  `/api`/`/auth` requests and WebSocket upgrades; responses carry CSP and
+  security headers. Forwarded client headers are honored only with
+  `-trust-proxy`.
 - Dashboard is plain HTML/JS under `web/static`, embedded with `go:embed`
   (ADR-0013); it shows the server version, a server runtime line
   (uptime/RSS/goroutines/GC), each machine's agent version, a detail-page
@@ -192,9 +231,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 | [0002](./docs/adr/0002-agent-initiated-wss.md) | Agent-initiated outbound WSS | Accepted |
 | [0003](./docs/adr/0003-json-control-store.md) | JSON control store, no SQLite | Accepted |
 | [0004](./docs/adr/0004-ephemeral-metrics-grafana-history.md) | Ephemeral metrics; Grafana owns history | Accepted |
-| [0005](./docs/adr/0005-auth-users-and-machine-tokens.md) | bcrypt users + JWT; per-machine tokens | Accepted |
+| [0005](./docs/adr/0005-auth-users-and-machine-tokens.md) | Local/OIDC auth, roles, maintenance; per-machine tokens | Accepted |
 | [0006](./docs/adr/0006-embedded-vue-dashboard.md) | Embedded Vue dashboard | Superseded by 0013 |
-| [0007](./docs/adr/0007-terminal-relay.md) | PTY terminal relay, live-only (Windows deferred) | Accepted |
+| [0007](./docs/adr/0007-terminal-relay.md) | PTY/ConPTY terminal relay, live-only, operator/admin only | Accepted |
 | [0008](./docs/adr/0008-low-spec-target.md) | Low-spec (NanoPi NEO Air) contract | Accepted |
 | [0009](./docs/adr/0009-tls-termination.md) | LAN HTTP + Cloudflare Tunnel for WAN | Accepted |
 | [0010](./docs/adr/0010-activity-detection.md) | Best-effort activity detection | Accepted |
@@ -214,6 +253,10 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
   (server `v0.0.23-test`, agents `v0.0.23-test`; `mauricio` is online on
   `v0.0.20-test`); see `ROADMAP.md`.
+- **v2.0 auth** is implemented: explicit local/OIDC modes, `admin`/`operator`/
+  `viewer` roles, Keycloak-compatible role mapping, admin maintenance mode,
+  session-expiring WebSockets, Origin guard, CSP/security headers and OIDC
+  throttling (ADR-0005, `deploy/README.md`).
 - The P0 and P1 backlogs are closed. Product work is P2–P3.
 - P1: Windows self-update and the per-machine terminal allowlist shipped in
   `v0.0.8-test`; 20-machine RSS measured at ~7.9 MB; the 5-minute control-store

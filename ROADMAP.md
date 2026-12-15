@@ -18,6 +18,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M6 | Machine management and hardening | done |
 | M7 | Prometheus/Grafana integration | done |
 | M8 | Packaging and deployment | done |
+| v2.0 | OIDC auth, roles and maintenance (implemented) | done |
 | — | Deferred backlog | deferred |
 
 Measured so far: release armv7 server **~7.6 MB**, agent **~7.2 MB**; macOS host
@@ -170,6 +171,16 @@ firing not yet observed).
 
 **v1 scope complete.** Remaining work is in the deferred backlog.
 
+## v2.0 — Public-internet auth (implemented)
+
+- [x] Explicit `local` single-admin or `oidc` auth mode; local behavior unchanged (ADR-0005)
+- [x] Generic OIDC Authorization Code + PKCE (Keycloak-compatible), ID-token role mapping, deny unmapped roles
+- [x] Fixed roles `admin`/`operator`/`viewer` enforced server-side on HTTP and WebSocket; viewer read-only UI
+- [x] Admin-only persistent maintenance mode; non-admin HTTP/WS blocked and live/terminal sockets closed
+- [x] Session-expiring browser WebSockets; terminal sends `term_close` to the agent
+- [x] Origin guard, CSP/security headers, OIDC throttling, secure cookies behind `-trust-proxy`
+- [x] Keycloak and Cloudflare Tunnel setup documented in `deploy/README.md`
+
 ## Deferred backlog
 
 Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
@@ -249,7 +260,10 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [x] Improve process CPU sampling accuracy: 500 ms two-sample window
 - [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
-- [-] Multi-user accounts and roles (single admin today; any authenticated user can control any machine)
+- [x] Multi-user roles and OIDC auth for v2.0: local single-admin or OIDC with
+  `admin`/`operator`/`viewer`, maintenance mode, session-expiring WebSockets
+  and public-internet hardening (ADR-0005, `deploy/README.md`). No per-machine
+  user ACLs: admin/operator control every machine, viewers view everything.
 
 ### P3 — tooling and housekeeping
 

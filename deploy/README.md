@@ -24,6 +24,125 @@
   non-root. Re-run `install-agent.sh` (as sudo) to migrate them to an existing
   login user or the hardened `roost-agent` fallback.
 
+## Authentication
+
+Roost runs in one explicit auth mode (ADR-0005):
+
+- `local` (default): single admin username/password in `control.json`; the
+  `-admin-user`/`-admin-pass` bootstrap and password change flow are
+  unchanged. No migration is needed for existing deployments.
+- `oidc`: sign-in through Keycloak or any standard OpenID Connect provider.
+  Local login and password change are disabled; `-admin-user`/`-admin-pass`
+  are ignored with a warning.
+
+Roles are fixed: `admin` and `operator` can control machines and open
+terminals; `viewer` is read-only. `admin` also toggles maintenance mode and
+(in local mode) changes the password. Users without a mapped role are denied
+with 403 and receive no session cookie.
+
+### OIDC configuration
+
+All flags have environment fallbacks, so secrets need not appear in argv or
+unit files:
+
+| Flag | Environment | Notes |
+|------|-------------|-------|
+| `-auth-mode oidc` | `ROOST_AUTH_MODE=oidc` | Default `local` |
+| `-oidc-issuer` | `ROOST_OIDC_ISSUER` | Discovery URL, e.g. `https://sso.example.com/realms/roost` |
+| `-oidc-client-id` | `ROOST_OIDC_CLIENT_ID` | Confidential client id |
+| `-oidc-redirect-url` | `ROOST_OIDC_REDIRECT_URL` | Must match the IdP redirect URI, e.g. `https://roost.example.com/auth/callback` |
+| `-oidc-role-claim` | `ROOST_OIDC_ROLE_CLAIM` | Dot-separated claim path; default `realm_access.roles` |
+| `-oidc-role-map` | `ROOST_OIDC_ROLE_MAP` | Comma-separated `claimValue=role`; default identity map for `admin`/`operator`/`viewer` |
+| `-oidc-provider-name` | `ROOST_OIDC_PROVIDER_NAME` | Login button label; default `SSO` |
+| `-oidc-client-secret-file` | — | Path to a secret file; takes precedence over the env secret |
+| — | `ROOST_OIDC_CLIENT_SECRET` | Client secret value (prefer a `0600` `EnvironmentFile`) |
+| `-trust-proxy` | `ROOST_TRUST_PROXY=1` | Required behind Cloudflare Tunnel/reverse proxy |
+
+Issuer and redirect URL must be absolute HTTPS (plain HTTP is accepted only for
+loopback development). A custom `-oidc-role-map` **replaces** the default
+identity map, so include every provider role you want mapped; values must be
+`admin`, `operator`, or `viewer`. If a user has several mapped roles, the
+highest (`admin` > `operator` > `viewer`) wins.
+
+The systemd unit reads `/etc/roost/server.env` (`EnvironmentFile=-/etc/roost/server.env`).
+Create it root-owned with mode `0600`:
+
+```bash
+sudo install -m 600 /dev/null /etc/roost/server.env
+sudo tee /etc/roost/server.env >/dev/null <<'EOF'
+ROOST_AUTH_MODE=oidc
+ROOST_OIDC_ISSUER=https://sso.example.com/realms/roost
+ROOST_OIDC_CLIENT_ID=roost
+ROOST_OIDC_REDIRECT_URL=https://roost.example.com/auth/callback
+ROOST_OIDC_CLIENT_SECRET=replace-with-client-secret
+ROOST_OIDC_ROLE_CLAIM=roles
+ROOST_OIDC_PROVIDER_NAME=Keycloak
+ROOST_TRUST_PROXY=1
+EOF
+```
+
+With `-oidc-client-secret-file`, the file must be readable by the `roost`
+service user (for example `root:roost` mode `0640`).
+
+### Keycloak setup
+
+1. Create a realm (for example `roost`).
+2. Create a confidential client (for example `roost`) with **Client
+   authentication** on and **Standard flow** enabled. Set **Valid redirect
+   URIs** to the exact `-oidc-redirect-url` value, e.g.
+   `https://roost.example.com/auth/callback` (or
+   `http://localhost:8080/auth/callback` only for loopback development).
+3. Create roles `admin`, `operator`, and `viewer` (realm roles are simplest)
+   and assign them to users. Users without one of these mapped roles cannot
+   sign in.
+4. **Emit the roles in the ID token.** Roost reads the role claim from the
+   verified ID token, and Keycloak's default realm-role mapper adds
+   `realm_access.roles` to access tokens only. Either enable **Add to ID
+   token** on that mapper (and for client roles if used), or add a mapper on
+   the client's dedicated scope:
+   - Clients → `roost` → Client scopes → `roost-dedicated` → Mappers → Add
+     mapper → By configuration → **User Realm Role**;
+   - Token Claim Name `roles`, **Multivalued** on, **Add to ID token** on;
+   - set `ROOST_OIDC_ROLE_CLAIM=roles` (or `-oidc-role-claim roles`).
+   For client roles instead, use **User Client Role** and either claim `roles`
+   or the nested path `resource_access.roost.roles` with a matching
+   `ROOST_OIDC_ROLE_CLAIM`.
+5. If existing provider roles/groups have different names, map them with
+   `ROOST_OIDC_ROLE_MAP`, for example
+   `roost-admins=admin,roost-ops=operator,roost-viewers=viewer`.
+
+OIDC discovery is fetched at startup with a 15 s timeout; invalid or missing
+configuration exits with an error. Throttling (5 attempts/minute per client IP),
+Origin checks, CSP/security headers and `Secure` cookies are enabled
+automatically. `GET /api/auth/config` reports the configured mode/provider to
+the login page.
+
+### Cloudflare Tunnel and HTTPS
+
+Use the public HTTPS hostname for both `-oidc-redirect-url` and the Keycloak
+client redirect URI. Run the server with `-trust-proxy` (or
+`ROOST_TRUST_PROXY=1`) when every request arrives through Cloudflare Tunnel or
+another trusted proxy: this makes session/OIDC cookies `Secure` from
+`X-Forwarded-Proto: https` and uses `CF-Connecting-IP` for rate limiting. Do
+not enable it for direct LAN access, where headers could be spoofed. See
+[`cloudflare-tunnel/README.md`](./cloudflare-tunnel/README.md).
+
+### Maintenance mode
+
+An admin can toggle maintenance from the dashboard header or with
+`POST /api/maintenance` and body `{"enabled":true}` / `{"enabled":false}`
+(session cookie required). The flag is persisted in `control.json` and survives
+restarts. While enabled:
+
+- non-admin HTTP requests (existing sessions included) return
+  `503 {"error":"maintenance mode"}`;
+- non-admin live (`/api/ws`) and terminal WebSockets are closed immediately;
+  closing a terminal sends `term_close` to the agent and ends the PTY;
+- new OIDC sign-ins for non-admin users are refused with 503 and no session
+  cookie;
+- admins remain signed in with full access. In local mode the only account is
+  admin, so the switch has no practical effect.
+
 ## Releases
 
 Agent manifests are signed with Ed25519 (ADR-0016). Generate the operator key
@@ -125,8 +244,8 @@ make release VERSION=v0.0.18-test SIGNING_KEY=~/.roost/agent-signing.key \
   SEQUENCE=1796950000000000000
 ```
 
-Republishing the old manifest unchanged is rejected as a replay. Stable/beta
-channels are not implemented yet.
+Republishing the old manifest unchanged is rejected as a replay. Stable and
+beta channels keep separate sequence high-water marks.
 
 On Windows the agent renames the running `.exe`, swaps in the new binary, and
 exits with status 1. The installer-generated `agent-run.cmd` loops on exit code

@@ -7,6 +7,8 @@ cross-platform agents.
 - Live CPU, memory, uptime, and per-filesystem storage
 - On-demand process list with search and paging
 - Authenticated browser terminal (per-machine opt-in)
+- Local single-admin login or OIDC SSO (Keycloak-compatible) with
+  `admin`/`operator`/`viewer` roles and admin maintenance mode
 - Agent self-update with signed manifests and replay protection
 - JSONL agent logs with size rotation and a dashboard viewer
 - Prometheus metrics and Grafana compatibility
@@ -51,6 +53,11 @@ App Control may block it.
 Open `http://<server>:8080`, sign in, create a machine, and run the installation
 command shown in the dashboard. The server also serves installers and agent
 updates under `/download/...`; the GitHub release is the manual download path.
+
+Authentication defaults to `local` (single admin, no migration needed). For
+multi-user SSO, run with `-auth-mode oidc` and the `-oidc-*` flags/`ROOST_OIDC_*`
+environment variables; Keycloak client, role-mapper and Cloudflare Tunnel
+instructions are in [`deploy/README.md`](./deploy/README.md#authentication).
 
 See [AGENTS.md](./AGENTS.md) for architecture, build, and deployment details,
 [ROADMAP.md](./ROADMAP.md) for status, and [`docs/adr/`](./docs/adr/) for

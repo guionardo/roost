@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; per-machine allowlist; Windows ConPTY implemented
+- Updated: 2026-12-15; roles, maintenance/session-expiry closure; per-machine allowlist; Windows ConPTY implemented
 
 ## Context
 
@@ -26,11 +26,12 @@ channel.
   notifies live dashboard subscribers.
 - **Per-machine terminal allowlist.** Each machine has `terminal_allowed`,
   **false by default** for new machines and for machines loaded from an older
-  store. An authenticated user can toggle it from the dashboard
+  store. An operator or admin can toggle it from the dashboard
   (`PATCH /api/machines/{id}`), and the terminal endpoint rejects disabled
   machines with 403 before upgrading the WebSocket.
-- Any authenticated dashboard user may open a shell on an **allowed** machine.
-  Per-user roles are still deferred (ADR-0005).
+- An `operator` or `admin` may open a shell on an **allowed** machine; `viewer`
+  is read-only and receives 403 (ADR-0005). Enabling maintenance mode or session
+  expiry closes open terminal WebSockets and sends `term_close` to the agent.
 
 ## Consequences
 
