@@ -123,6 +123,28 @@ func TestMetricsHandlerEmitsPerDisk(t *testing.T) {
 	}
 }
 
+func TestMetricsHandlerIdleSecondsKnownAndUnknown(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	known, _, _ := store.AddMachine("known")
+	unknown, _, _ := store.AddMachine("unknown")
+	srv := New(store)
+	srv.Hub.UpdateMetrics(known.ID, protocol.Metrics{IdleSeconds: 42})
+	srv.Hub.UpdateMetrics(unknown.ID, protocol.Metrics{IdleSeconds: -1})
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	if !strings.Contains(body, `roost_idle_seconds{machine="`+known.ID+`"`) || !strings.Contains(body, " 42\n") {
+		t.Fatalf("known idle metric missing:\n%s", body)
+	}
+	if strings.Contains(body, `roost_idle_seconds{machine="`+unknown.ID+`"`) {
+		t.Fatalf("unknown idle metric must be omitted:\n%s", body)
+	}
+}
+
 func TestMetricsHandlerRequiresBearerToken(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {

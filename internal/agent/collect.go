@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"runtime"
 	"slices"
 	"strings"
@@ -17,19 +18,19 @@ import (
 var agentStarted = time.Now()
 
 // collectMetrics samples CPU since the previous call (gopsutil keeps state).
-func collectMetrics() protocol.Metrics {
+func collectMetrics(ctx context.Context) protocol.Metrics {
 	percent, _ := cpu.Percent(0, false)
-	return buildMetrics(percent)
+	return buildMetrics(ctx, percent)
 }
 
 // collectMetricsBlocking waits briefly for a real first CPU reading.
-func collectMetricsBlocking() protocol.Metrics {
+func collectMetricsBlocking(ctx context.Context) protocol.Metrics {
 	percent, _ := cpu.Percent(200*time.Millisecond, false)
-	return buildMetrics(percent)
+	return buildMetrics(ctx, percent)
 }
 
-func buildMetrics(percent []float64) protocol.Metrics {
-	m := protocol.Metrics{IdleSeconds: -1, TS: time.Now().Unix()}
+func buildMetrics(ctx context.Context, percent []float64) protocol.Metrics {
+	m := protocol.Metrics{IdleSeconds: collectIdleSeconds(ctx), TS: time.Now().Unix()}
 	if len(percent) > 0 {
 		m.CPU = percent[0]
 	}

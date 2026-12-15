@@ -124,7 +124,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		return true, err
 	}
 	slog.Info("connected", "hostname", reg.Hostname, "os", reg.OS, "arch", reg.Arch)
-	if err := write(protocol.TypeMetrics, "", collectMetricsBlocking()); err != nil {
+	if err := write(protocol.TypeMetrics, "", collectMetricsBlocking(ctx)); err != nil {
 		return true, err
 	}
 
@@ -193,7 +193,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 				return true, err
 			}
 		case <-metrics.C:
-			if err := write(protocol.TypeMetrics, "", collectMetrics()); err != nil {
+			if err := write(protocol.TypeMetrics, "", collectMetrics(ctx)); err != nil {
 				return true, err
 			}
 		}
