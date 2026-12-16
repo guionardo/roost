@@ -172,6 +172,7 @@ func (s *Server) handleMachines(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) machineView(m Machine) protocol.MachineView {
+	latest := s.manifestVersion()
 	v := protocol.MachineView{
 		ID:              m.ID,
 		Name:            m.Name,
@@ -182,6 +183,12 @@ func (s *Server) machineView(m Machine) protocol.MachineView {
 		TerminalAllowed: m.TerminalAllowed,
 		TerminalBusy:    s.Hub.TerminalBusy(m.ID),
 		LastSeen:        m.LastSeen,
+		LatestVersion:   latest,
+		UpdateAvailable: m.Version != "" && latest != "" && m.Version != latest,
+	}
+	if m.Update != nil {
+		copy := *m.Update
+		v.Update = &copy
 	}
 	if st, ok := s.Hub.Get(m.ID); ok {
 		v.Online = st.Online
@@ -754,6 +761,17 @@ func (s *Server) agentReader(ac *agentConn) {
 			var status protocol.UpdateStatus
 			if protocol.Into(env, &status) == nil {
 				s.Hub.deliverUpdateStatus(env.ID, status)
+				rec := protocol.UpdateRecord{
+					Status:  status.Status,
+					Current: status.Current,
+					Target:  status.Target,
+					Error:   status.Error,
+					At:      time.Now().Unix(),
+				}
+				if err := s.Store.SetUpdateStatus(ac.MachineID, rec); err != nil {
+					slog.Warn("save update status", "machine", ac.MachineID, "err", err)
+				}
+				s.Hub.Touch(ac.MachineID)
 			}
 		case protocol.TypeLogs:
 			var chunk protocol.LogChunk

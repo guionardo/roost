@@ -33,7 +33,6 @@ func (a *Agent) updateLoop(ctx context.Context) {
 		slog.Info("agent self-update is not supported on this platform")
 		return
 	}
-	a.checkUpdateLogged(ctx, "")
 	ticker := time.NewTicker(updateInterval)
 	defer ticker.Stop()
 	for {
@@ -74,9 +73,7 @@ func (a *Agent) setStatusWriter(fn func(typ, id string, v any) error) {
 }
 
 func (a *Agent) sendUpdateStatus(id string, status protocol.UpdateStatus) {
-	if id == "" {
-		return
-	}
+	a.status.SetUpdate(status)
 	a.statusMu.Lock()
 	write := a.statusWrite
 	a.statusMu.Unlock()

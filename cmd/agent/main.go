@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"flag"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -26,7 +27,48 @@ func main() {
 	logFile := flag.String("log-file", os.Getenv("ROOST_LOG_FILE"), "agent log file (default is per-OS)")
 	logMaxSize := flag.Int64("log-max-size", 2<<20, "maximum log file size in bytes")
 	logBackups := flag.Int("log-backups", 3, "number of rotated log files to keep")
+	status := flag.Bool("status", false, "print local agent status and exit")
+	idleHelper := flag.Bool("idle-helper", false, "run the interactive-session idle helper (Windows)")
+	idleDir := flag.String("idle-dir", os.Getenv("ROOST_IDLE_DIR"), "directory for the Windows idle helper state (default next to the log file)")
+	statusFile := flag.String("status-file", os.Getenv("ROOST_STATUS_FILE"), "local runtime status file (default next to the log file)")
 	flag.Parse()
+
+	selectedLog := *logFile
+	if selectedLog == "" {
+		selectedLog = agent.DefaultLogPath()
+	}
+	selectedStatus := *statusFile
+	if selectedStatus == "" {
+		selectedStatus = agent.DefaultStatusPath(selectedLog)
+	}
+	selectedIdleDir := *idleDir
+	if selectedIdleDir == "" {
+		selectedIdleDir = agent.DefaultIdleDir(selectedLog)
+	}
+
+	if *status {
+		fmt.Print(agent.FormatStatus(agent.StatusOptions{
+			StatusFile:   selectedStatus,
+			LogFile:      selectedLog,
+			Server:       *server,
+			Channel:      *updateChannel,
+			Version:      version,
+			TokenPresent: *token != "",
+		}))
+		return
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	if *idleHelper {
+		if err := agent.RunIdleHelper(ctx, selectedIdleDir); err != nil {
+			slog.Error("idle helper", "err", err)
+			stop()
+			os.Exit(1)
+		}
+		return
+	}
 
 	if *token == "" {
 		slog.Error("missing -token or ROOST_TOKEN")
@@ -43,9 +85,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	cfg := agent.Config{
 		ServerURL:     endpoint,
 		Token:         *token,
@@ -54,9 +93,11 @@ func main() {
 		Version:       version,
 		DisableUpdate: *noUpdate,
 		UpdateChannel: channel,
-		LogFile:       *logFile,
+		LogFile:       selectedLog,
 		LogMaxSize:    *logMaxSize,
 		LogBackups:    *logBackups,
+		StatusFile:    selectedStatus,
+		IdleDir:       selectedIdleDir,
 	}
 	if cleanup, err := agent.SetupLogging(cfg); err != nil {
 		slog.Warn("file logging disabled", "err", err)

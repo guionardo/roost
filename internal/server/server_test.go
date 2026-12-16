@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
+
 	"github.com/guionardo/roost/internal/protocol"
 )
 
@@ -171,6 +173,86 @@ func TestMetricsHandlerOmitsIdleWhenOffline(t *testing.T) {
 	if strings.Contains(body, `roost_idle_seconds{machine="`+offline.ID+`"`) {
 		t.Fatalf("offline idle metric must be omitted:\n%s", body)
 	}
+}
+
+func TestMachineUpdateStatusAndAvailability(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	store.UpdateAgent(m.ID, protocol.Register{Version: "v1"})
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(`{"version":"v2"}`), 0o644); err != nil {
+		t.Fatalf("write manifest: %v", err)
+	}
+	srv := New(store)
+	srv.AgentsDir = dir
+	rec := protocol.UpdateRecord{Status: "failed", Current: "v1", Target: "v2", Error: "download failed", At: 123}
+	if err := store.SetUpdateStatus(m.ID, rec); err != nil {
+		t.Fatalf("SetUpdateStatus: %v", err)
+	}
+	m, _ = store.Machine(m.ID)
+	view := srv.machineView(m)
+	if view.LatestVersion != "v2" || !view.UpdateAvailable {
+		t.Fatalf("availability = latest %q available %v", view.LatestVersion, view.UpdateAvailable)
+	}
+	if view.Update == nil || view.Update.Status != "failed" || view.Update.Error != "download failed" || view.Update.Target != "v2" {
+		t.Fatalf("update = %+v", view.Update)
+	}
+	reopened, err := OpenStore(filepath.Join(filepath.Dir(store.path), "control.json"))
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	rm, _ := reopened.Machine(m.ID)
+	if rm.Update == nil || rm.Update.Error != "download failed" {
+		t.Fatalf("persisted update = %+v", rm.Update)
+	}
+}
+
+func TestAgentUpdateStatusPersistsWithEmptyRequestID(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, token, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	srv := New(store)
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+	wsURL := "ws" + strings.TrimPrefix(ts.URL, "http") + "/agent/ws"
+	header := http.Header{}
+	header.Set("Authorization", "Bearer "+token)
+	conn, _, err := websocket.DefaultDialer.Dial(wsURL, header)
+	if err != nil {
+		t.Fatalf("dial agent ws: %v", err)
+	}
+	msg := protocol.Marshal(protocol.TypeUpdateStatus, "", protocol.UpdateStatus{
+		Status: "failed", Current: "v1", Target: "v2", Error: "checksum mismatch",
+	})
+	if err := conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+		t.Fatalf("write update status: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		got, _ := store.Machine(m.ID)
+		if got.Update != nil {
+			if got.Update.Status != "failed" || got.Update.Error != "checksum mismatch" || got.Update.Target != "v2" || got.Update.At == 0 {
+				t.Fatalf("update = %+v", got.Update)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("update status was not persisted")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	_ = conn.Close()
 }
 
 func TestMetricsHandlerRequiresBearerToken(t *testing.T) {

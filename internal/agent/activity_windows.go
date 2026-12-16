@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -13,40 +15,116 @@ import (
 )
 
 var (
-	wtsapi32                = windows.NewLazySystemDLL("wtsapi32.dll")
-	procWTSQuerySessionInfo = wtsapi32.NewProc("WTSQuerySessionInformationW")
-	procWTSFreeMemory       = wtsapi32.NewProc("WTSFreeMemory")
+	idleStateDirMu sync.RWMutex
+	idleStateDir   string
 )
 
-const (
-	wtsCurrentServerHandle = 0
-	noActiveConsoleSession = 0xFFFFFFFF
+func setIdleStateDir(dir string) {
+	idleStateDirMu.Lock()
+	idleStateDir = dir
+	idleStateDirMu.Unlock()
+}
+
+func getIdleStateDir() string {
+	idleStateDirMu.RLock()
+	defer idleStateDirMu.RUnlock()
+	return idleStateDir
+}
+
+var (
+	user32               = windows.NewLazySystemDLL("user32.dll")
+	kernel32             = windows.NewLazySystemDLL("kernel32.dll")
+	procGetLastInputInfo = user32.NewProc("GetLastInputInfo")
+	procGetTickCount64   = kernel32.NewProc("GetTickCount64")
 )
+
+type lastInputInfo struct {
+	cbSize uint32
+	dwTime uint32
+}
+
+func getLastInputInfo() (time.Duration, error) {
+	var lii lastInputInfo
+	lii.cbSize = uint32(unsafe.Sizeof(lii))
+	ret, _, callErr := procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&lii)))
+	if ret == 0 {
+		return 0, fmt.Errorf("GetLastInputInfo: %w", callErr)
+	}
+	// LASTINPUTINFO.dwTime is a 32-bit millisecond tick count; unsigned
+	// subtraction handles the ~49.7-day wrap.
+	ticks, _, _ := procGetTickCount64.Call()
+	idleMillis := uint32(ticks) - lii.dwTime
+	return time.Duration(idleMillis) * time.Millisecond, nil
+}
 
 func platformIdle(ctx context.Context) (time.Duration, error) {
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 	sessionID := windows.WTSGetActiveConsoleSessionId()
-	if sessionID == noActiveConsoleSession {
+	if sessionID == 0xFFFFFFFF {
 		return 0, errors.New("no active console session")
 	}
-	var buf uintptr
-	var size uint32
-	ret, _, callErr := procWTSQuerySessionInfo.Call(
-		wtsCurrentServerHandle,
-		uintptr(sessionID),
-		uintptr(wtsSessionInfoEx),
-		uintptr(unsafe.Pointer(&buf)),
-		uintptr(unsafe.Pointer(&size)),
-	)
-	if ret == 0 {
-		return 0, fmt.Errorf("WTSQuerySessionInformation: %w", callErr)
+	dir := getIdleStateDir()
+	if dir == "" {
+		return 0, errors.New("idle state directory is not configured")
 	}
-	defer procWTSFreeMemory.Call(buf)
-	if buf == 0 || size == 0 {
-		return 0, errors.New("WTSQuerySessionInformation: empty buffer")
+	data, err := os.ReadFile(idleHelperStatePath(dir, sessionID))
+	if err != nil {
+		return 0, fmt.Errorf("idle helper state unavailable: %w", err)
 	}
-	data := unsafe.Slice((*byte)(unsafe.Pointer(buf)), int(size))
-	return parseWTSIdle(data)
+	return parseIdleHelperState(data, time.Now())
+}
+
+// RunIdleHelper runs in the logged-in user's interactive session, where
+// GetLastInputInfo reports that session's input. It writes a small fresh state
+// file for the main agent (session 0 cannot read local console input idle).
+func RunIdleHelper(ctx context.Context, dir string) error {
+	if dir == "" {
+		return errors.New("idle helper requires a state directory")
+	}
+	var sessionID uint32
+	if err := windows.ProcessIdToSessionId(uint32(os.Getpid()), &sessionID); err != nil {
+		return fmt.Errorf("resolve session id: %w", err)
+	}
+	exe, _ := os.Executable()
+	var exeStat os.FileInfo
+	if exe != "" {
+		exeStat, _ = os.Stat(exe)
+	}
+
+	write := func() error {
+		idle, err := getLastInputInfo()
+		if err != nil {
+			return err
+		}
+		return writeIdleHelperState(dir, idleHelperState{
+			Version:         idleHelperStateVersion,
+			SessionID:       sessionID,
+			WrittenUnixNano: time.Now().UnixNano(),
+			IdleMillis:      idle.Milliseconds(),
+			PID:             os.Getpid(),
+		})
+	}
+	if err := write(); err != nil {
+		return err
+	}
+
+	ticker := time.NewTicker(idleHelperInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			if exe != "" && exeStat != nil {
+				if st, err := os.Stat(exe); err == nil && (!st.ModTime().Equal(exeStat.ModTime()) || st.Size() != exeStat.Size()) {
+					return errors.New("agent executable changed; exiting for restart")
+				}
+			}
+			if err := write(); err != nil {
+				return err
+			}
+		}
+	}
 }

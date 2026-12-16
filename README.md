@@ -9,7 +9,9 @@ cross-platform agents.
 - Authenticated browser terminal (per-machine opt-in)
 - Local single-admin login or OIDC SSO (Keycloak-compatible) with
   `admin`/`operator`/`viewer` roles and admin maintenance mode
-- Agent self-update with signed manifests and replay protection
+- Agent self-update with signed manifests, replay protection, failure reporting
+  and outdated-version detection
+- Local agent diagnostics (`roost-agent -status`) for hosts the server cannot reach
 - JSONL agent logs with size rotation and a dashboard viewer
 - Prometheus metrics and Grafana compatibility
 

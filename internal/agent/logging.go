@@ -138,6 +138,9 @@ func SetupLogging(cfg Config) (func(), error) {
 	return func() { _ = writer.Close() }, nil
 }
 
+// DefaultLogPath returns the platform default agent log path.
+func DefaultLogPath() string { return defaultLogPath() }
+
 func defaultLogPath() string {
 	switch runtime.GOOS {
 	case "windows":

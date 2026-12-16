@@ -185,6 +185,10 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .badge.activity.active { color: var(--accent); border-color: var(--accent); }
 .badge.activity.inactive { color: #d29922; border-color: #d29922; }
 .badge.activity.unknown { color: var(--muted); }
+.badge.danger { color: var(--danger); border-color: var(--danger); }
+.badge.warn { color: #d29922; border-color: #d29922; }
+.badge.tiny { font-size: 9px; padding: 0 4px; margin: 0; }
+.agent-cell { display: flex; flex-direction: column; gap: 2px; min-width: 0; align-items: flex-start; }
 
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .value { font-size: 20px; font-weight: 600; margin: 0; overflow-wrap: anywhere; }

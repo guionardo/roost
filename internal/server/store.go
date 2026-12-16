@@ -25,17 +25,18 @@ type User struct {
 }
 
 type Machine struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	TokenHash       string `json:"token_hash"`
-	Hostname        string `json:"hostname,omitempty"`
-	OS              string `json:"os,omitempty"`
-	Arch            string `json:"arch,omitempty"`
-	Version         string `json:"version,omitempty"`
-	HardwareID      string `json:"hardware_id,omitempty"`
-	TerminalAllowed bool   `json:"terminal_allowed,omitempty"`
-	Created         int64  `json:"created"`
-	LastSeen        int64  `json:"last_seen,omitempty"`
+	ID              string                 `json:"id"`
+	Name            string                 `json:"name"`
+	TokenHash       string                 `json:"token_hash"`
+	Hostname        string                 `json:"hostname,omitempty"`
+	OS              string                 `json:"os,omitempty"`
+	Arch            string                 `json:"arch,omitempty"`
+	Version         string                 `json:"version,omitempty"`
+	HardwareID      string                 `json:"hardware_id,omitempty"`
+	TerminalAllowed bool                   `json:"terminal_allowed,omitempty"`
+	Created         int64                  `json:"created"`
+	LastSeen        int64                  `json:"last_seen,omitempty"`
+	Update          *protocol.UpdateRecord `json:"update,omitempty"`
 }
 
 type LoginAttempt struct {
@@ -311,6 +312,23 @@ func (s *Store) UpdateAgent(id string, reg protocol.Register) {
 		s.dirty = true
 		return
 	}
+}
+
+// SetUpdateStatus records the latest agent-reported update result without
+// touching last_seen, so failures stay visible while the agent is offline.
+func (s *Store) SetUpdateStatus(id string, rec protocol.UpdateRecord) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Machines {
+		if s.data.Machines[i].ID != id {
+			continue
+		}
+		copy := rec
+		s.data.Machines[i].Update = &copy
+		s.dirty = true
+		return s.saveLocked()
+	}
+	return nil
 }
 
 func (s *Store) Touch(id string) {

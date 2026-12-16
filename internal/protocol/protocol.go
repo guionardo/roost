@@ -82,6 +82,16 @@ type UpdateStatus struct {
 	Error   string `json:"error,omitempty"`
 }
 
+// UpdateRecord is the last update status reported by an agent, persisted by the
+// server so failures remain visible when the agent is offline.
+type UpdateRecord struct {
+	Status  string `json:"status"`
+	Current string `json:"current,omitempty"`
+	Target  string `json:"target,omitempty"`
+	Error   string `json:"error,omitempty"`
+	At      int64  `json:"at,omitempty"`
+}
+
 type LogRequest struct {
 	MaxBytes int `json:"max_bytes,omitempty"`
 }
@@ -128,17 +138,20 @@ func (m AgentManifest) SequenceBytes() ([]byte, error) {
 // MachineView is a machine as shown to the dashboard: stored identity plus live
 // state merged in by the server.
 type MachineView struct {
-	ID              string   `json:"id"`
-	Name            string   `json:"name"`
-	Hostname        string   `json:"hostname"`
-	OS              string   `json:"os"`
-	Arch            string   `json:"arch"`
-	Version         string   `json:"version"`
-	TerminalAllowed bool     `json:"terminal_allowed"`
-	TerminalBusy    bool     `json:"terminal_busy"`
-	Online          bool     `json:"online"`
-	LastSeen        int64    `json:"last_seen"`
-	Metrics         *Metrics `json:"metrics,omitempty"`
+	ID              string        `json:"id"`
+	Name            string        `json:"name"`
+	Hostname        string        `json:"hostname"`
+	OS              string        `json:"os"`
+	Arch            string        `json:"arch"`
+	Version         string        `json:"version"`
+	TerminalAllowed bool          `json:"terminal_allowed"`
+	TerminalBusy    bool          `json:"terminal_busy"`
+	Online          bool          `json:"online"`
+	LastSeen        int64         `json:"last_seen"`
+	Metrics         *Metrics      `json:"metrics,omitempty"`
+	Update          *UpdateRecord `json:"update,omitempty"`
+	LatestVersion   string        `json:"latest_version,omitempty"`
+	UpdateAvailable bool          `json:"update_available,omitempty"`
 }
 
 type TermOpen struct {

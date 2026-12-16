@@ -61,6 +61,34 @@ func TestTriggerUpdateCheck(t *testing.T) {
 	}
 }
 
+func TestSendUpdateStatusReportsBackgroundChecks(t *testing.T) {
+	dir := t.TempDir()
+	statusPath := filepath.Join(dir, "status.json")
+	a := New(Config{Version: "v1", ServerURL: "ws://example/agent/ws", StatusFile: statusPath})
+	var gotID string
+	var got protocol.UpdateStatus
+	called := false
+	a.statusMu.Lock()
+	a.statusWrite = func(typ, id string, v any) error {
+		called = true
+		gotID = id
+		got = v.(protocol.UpdateStatus)
+		return nil
+	}
+	a.statusMu.Unlock()
+	a.sendUpdateStatus("", protocol.UpdateStatus{Status: "failed", Current: "v1", Target: "v2", Error: "boom"})
+	if !called || gotID != "" || got.Status != "failed" || got.Error != "boom" {
+		t.Fatalf("reported = %v id=%q status=%+v", called, gotID, got)
+	}
+	data, err := os.ReadFile(statusPath)
+	if err != nil {
+		t.Fatalf("read status: %v", err)
+	}
+	if !bytes.Contains(data, []byte(`"update_status": "failed"`)) || !bytes.Contains(data, []byte(`"update_error": "boom"`)) {
+		t.Fatalf("status file missing update failure:\n%s", data)
+	}
+}
+
 func TestUpdateSequenceState(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent-update.seq")
 	if got, err := readUpdateSequence(path); err != nil || got != 0 {

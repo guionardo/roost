@@ -2,7 +2,7 @@
 
 - Status: Accepted — idle-time detection implemented; foreground process deferred
 - Date: 2026-12-09
-- Updated: 2026-12-15
+- Updated: 2026-12-16
 
 ## Context
 
@@ -19,10 +19,17 @@ metrics** (2 s timeout per sample):
 - **Linux and macOS**: `github.com/lextoumbourou/idle` (`GetContext`) as the
   cross-platform idle source (X11/GNOME idle on Linux, CGEventSource/`ioreg` on
   macOS).
-- **Windows**: query the **active console session** with
-  `WTSQuerySessionInformationW(WTSSessionInfoEx)` (`LastInputTime`/`CurrentTime`)
-  instead of `GetLastInputInfo`. Roost's scheduled task runs at boot with
-  `LogonType S4U` in session 0, where `GetLastInputInfo` reads the wrong session.
+- **Windows**: the main agent task runs at startup with `LogonType S4U` in
+  session 0, where `GetLastInputInfo` always reads no input and
+  `WTSQuerySessionInformation(WTSSessionInfoEx).LastInputTime` is not valid for
+  the local console session (it is zero). The installer therefore registers a
+  second at-logon interactive task, `RoostAgentIdle`, running
+  `roost-agent.exe -idle-helper`. That helper calls `GetLastInputInfo` inside the
+  logged-in user's session and writes a small per-session state file under the
+  agent log directory (`idle/session-<id>.json`) every 5 s. The main agent reads
+  the active console session's state file and returns unknown if it is missing
+  or older than 20 s. Existing Windows agents need `install-agent.ps1` re-run
+  once to install this helper task.
 - **Unknown**: any error, unsupported backend, timeout, missing session, or
   negative value leaves `IdleSeconds = -1` and the agent keeps reporting metrics.
 - **Threshold and display**: dashboard derives `active` (idle < 300 s),
@@ -50,7 +57,9 @@ metrics** (2 s timeout per sample):
 - **Skip activity detection** — loses a spec feature.
 - **`/dev/input` polling** — needs privileges and is fragile; rejected.
 - **Assume "active" when unknown** — misleading; rejected.
-- **Use the module's Windows `GetLastInputInfo` backend** — wrong in session 0;
-  replaced by the WTS active-console query.
+- **Use the module's Windows `GetLastInputInfo` backend in the main agent** —
+  wrong in session 0; replaced by the interactive-session idle helper. WTS
+  `WTSSessionInfoEx.LastInputTime` was also rejected because it returns zero for
+  local console sessions.
 - **Store history in the Roost server** — violates ADR-0004's ephemeral-metrics
   decision; Grafana/Prometheus owns history.

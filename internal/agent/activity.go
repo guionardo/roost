@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -13,23 +15,25 @@ var getIdle = platformIdle
 var (
 	idleMu       sync.Mutex
 	idleInFlight bool
+	idleErrMu    sync.Mutex
+	idleLastErr  string
 )
 
-func collectIdleSeconds(ctx context.Context) float64 {
+func collectIdle(ctx context.Context) (float64, error) {
 	ctx, cancel := context.WithTimeout(ctx, idleTimeout)
 	defer cancel()
 
 	idleMu.Lock()
 	if idleInFlight {
 		idleMu.Unlock()
-		return -1
+		return -1, errors.New("idle check already in progress")
 	}
 	idleInFlight = true
 	idleMu.Unlock()
 
 	type result struct {
 		seconds float64
-		ok      bool
+		err     error
 	}
 	done := make(chan result, 1)
 	go func() {
@@ -37,16 +41,41 @@ func collectIdleSeconds(ctx context.Context) float64 {
 		idleMu.Lock()
 		idleInFlight = false
 		idleMu.Unlock()
-		done <- result{seconds: d.Seconds(), ok: err == nil && d >= 0}
+		if err == nil && d < 0 {
+			err = fmt.Errorf("idle provider returned negative duration %s", d)
+		}
+		if err != nil {
+			done <- result{err: err}
+			return
+		}
+		done <- result{seconds: d.Seconds()}
 	}()
 
 	select {
 	case r := <-done:
-		if !r.ok {
-			return -1
-		}
-		return r.seconds
+		return r.seconds, r.err
 	case <-ctx.Done():
+		return -1, ctx.Err()
+	}
+}
+
+func collectIdleSeconds(ctx context.Context) float64 {
+	seconds, err := collectIdle(ctx)
+	idleErrMu.Lock()
+	if err != nil {
+		idleLastErr = err.Error()
+	} else {
+		idleLastErr = ""
+	}
+	idleErrMu.Unlock()
+	if err != nil {
 		return -1
 	}
+	return seconds
+}
+
+func lastIdleError() string {
+	idleErrMu.Lock()
+	defer idleErrMu.Unlock()
+	return idleLastErr
 }

@@ -198,10 +198,19 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   replayed/older manifests (ADR-0019).
   The server can send `check_update`; `v0.0.17+` agents reply with
   `update_status` (`up_to_date`/`updating`/`failed`), and the dashboard has
-  per-machine and bulk update-check buttons.
-  Windows uses rename + an installer-generated wrapper loop; the scheduled task
-  restart policy is a backup. Pre-v0.0.8 Windows agents need one installer
-  rollout before self-update works.
+  per-machine and bulk update-check buttons. Agents also report background
+  update results; the server persists the last `update` record per machine in
+  `control.json` and the dashboard shows failed updates and version mismatches
+  (`latest_version`/`update_available`). Windows uses rename + an
+  installer-generated wrapper loop; the scheduled task restart policy is a
+  backup. Pre-v0.0.8 Windows agents need one installer rollout before
+  self-update works. Windows also needs the `RoostAgentIdle` at-logon helper
+  task (registered by `install-agent.ps1`) for local console idle detection.
+- Local agent diagnostics: `roost-agent -status` prints the on-host status file
+  (next to the log file, `status.json`) without needing token/network — version,
+  server/channel, connection state and last error, idle value/error, and last
+  update status/error. The agent writes this file on state changes and metrics
+  ticks; a stale/missing file indicates the agent is not running.
 - Linux server runs as `roost`; the agent runs as an existing non-root login
   user (fallback `roost-agent`). The terminal inherits that user; the token is
   read from a `0600` config via the environment, not argv (ADR-0015).
@@ -272,7 +281,8 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   window in `v0.0.22-test`; Windows ConPTY in `v0.0.23-test`; `/metrics`,
   `/api/server`, and the dashboard show server runtime and every mounted
   filesystem's used/free/total bytes; user idle-time detection is best-effort
-  (5 min threshold, Windows WTS query, `roost_idle_seconds` + Grafana panels;
-  ADR-0010).
+  (5 min threshold, Windows interactive idle helper, `roost_idle_seconds` +
+  Grafana panels; ADR-0010); the dashboard shows failed/outdated agent updates
+  and agents expose local `-status` diagnostics.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.

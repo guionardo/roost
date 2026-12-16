@@ -29,6 +29,8 @@ type Config struct {
 	LogFile       string
 	LogMaxSize    int64
 	LogBackups    int
+	StatusFile    string
+	IdleDir       string
 }
 
 type Agent struct {
@@ -38,6 +40,7 @@ type Agent struct {
 	updateTrigger chan string
 	statusMu      sync.Mutex
 	statusWrite   func(typ, id string, v any) error
+	status        *statusWriter
 }
 
 func New(cfg Config) *Agent {
@@ -50,11 +53,13 @@ func New(cfg Config) *Agent {
 	if cfg.Version == "" {
 		cfg.Version = "dev"
 	}
+	setIdleStateDir(cfg.IdleDir)
 	return &Agent{
 		cfg:           cfg,
 		hardware:      hardwareID(),
 		dialer:        websocket.Dialer{HandshakeTimeout: 10 * time.Second},
 		updateTrigger: make(chan string, 1),
+		status:        newStatusWriter(cfg.StatusFile, cfg),
 	}
 }
 
@@ -78,8 +83,10 @@ func (a *Agent) Run(ctx context.Context) {
 	for {
 		connected, err := a.session(ctx)
 		if ctx.Err() != nil {
+			a.status.SetStopped()
 			return
 		}
+		a.status.SetDisconnected(err)
 		if connected {
 			backoff = time.Second
 		}
@@ -88,6 +95,7 @@ func (a *Agent) Run(ctx context.Context) {
 		}
 		select {
 		case <-ctx.Done():
+			a.status.SetStopped()
 			return
 		case <-time.After(backoff):
 		}
@@ -124,8 +132,14 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		return true, err
 	}
 	slog.Info("connected", "hostname", reg.Hostname, "os", reg.OS, "arch", reg.Arch)
-	if err := write(protocol.TypeMetrics, "", collectMetricsBlocking(ctx)); err != nil {
+	payload := collectMetricsBlocking(ctx)
+	a.status.SetMetrics(payload, lastIdleError())
+	if err := write(protocol.TypeMetrics, "", payload); err != nil {
 		return true, err
+	}
+	a.status.SetConnected()
+	if !a.cfg.DisableUpdate {
+		a.triggerUpdateCheck("")
 	}
 
 	heartbeat := time.NewTicker(a.cfg.Heartbeat)
@@ -193,7 +207,9 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 				return true, err
 			}
 		case <-metrics.C:
-			if err := write(protocol.TypeMetrics, "", collectMetrics(ctx)); err != nil {
+			payload := collectMetrics(ctx)
+			a.status.SetMetrics(payload, lastIdleError())
+			if err := write(protocol.TypeMetrics, "", payload); err != nil {
 				return true, err
 			}
 		}

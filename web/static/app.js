@@ -289,6 +289,20 @@ function activityBadge(m) {
   return h("span", { class: `badge activity ${a.state}`, title: a.detail }, a.state);
 }
 
+function updateHint(m) {
+  const u = m && m.update;
+  if (u && u.status === "failed") {
+    return { label: "failed", cls: "danger", title: `update failed: ${u.error || "unknown error"}` };
+  }
+  if (u && u.status === "updating") {
+    return { label: "updating", cls: "warn", title: `updating to ${u.target || "?"}` };
+  }
+  if (m && m.update_available && m.latest_version) {
+    return { label: "update", cls: "warn", title: `latest ${m.latest_version} (update available)` };
+  }
+  return null;
+}
+
 function topbar() {
   const actions = h("div", { class: "actions" });
   if (currentUser) {
@@ -488,6 +502,7 @@ function machineTable(machines) {
     const met = m.metrics || {};
     const memPct = pct(met.mem_used, met.mem_total);
     const diskPct = pct(met.disk_used, met.disk_total);
+    const hint = updateHint(m);
     return h(
       "a",
       { class: "row", href: "#/m/" + encodeURIComponent(m.id) },
@@ -495,7 +510,12 @@ function machineTable(machines) {
       h("span", { class: "truncate" }, m.name || m.hostname || m.id.slice(0, 8)),
       h("span", { class: "muted truncate" }, m.hostname || "—"),
       h("span", { class: "muted truncate" }, [m.os, m.arch].filter(Boolean).join("/") || "—"),
-      h("span", { class: "muted truncate" }, m.version || "—"),
+      h(
+        "span",
+        { class: "agent-cell", title: hint ? hint.title : "" },
+        h("span", { class: "truncate" }, m.version || "—"),
+        hint ? h("span", { class: `badge ${hint.cls} tiny` }, hint.label) : null,
+      ),
       h("span", { class: "num" }, met.cpu != null ? fmtPct(met.cpu) : "—"),
       h("span", { class: "num" }, met.mem_total ? fmtPct(memPct) : "—"),
       h("span", { class: "num" }, met.disk_total ? fmtPct(diskPct) : "—"),
@@ -594,6 +614,21 @@ function storageTable(disks) {
   );
 }
 
+function agentCardDetails(m) {
+  const lines = [h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8))];
+  const u = m.update;
+  if (u) {
+    const target = u.target ? ` → ${u.target}` : "";
+    const when = u.at ? ` (${relTime(u.at)})` : "";
+    lines.push(h("p", { class: u.status === "failed" ? "error" : "muted" }, `update ${u.status}${target}${when}`));
+    if (u.error) lines.push(h("p", { class: "error" }, u.error));
+  }
+  if (m.update_available && m.latest_version) {
+    lines.push(h("p", { class: "error" }, `latest ${m.latest_version} (update available)`));
+  }
+  return lines;
+}
+
 function detail(m) {
   const met = m.metrics || {};
   const memPct = pct(met.mem_used, met.mem_total);
@@ -629,7 +664,7 @@ function detail(m) {
       ),
     ),
     card("Host", m.hostname || "—", h("p", { class: "muted" }, `${m.os || "—"}/${m.arch || "—"}`)),
-    card("Agent", m.version || "—", h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8))),
+    card("Agent", m.version || "—", ...agentCardDetails(m)),
   );
   const ring = m.ring || [];
   const cpus = ring.map((sample) => sample.cpu ?? 0);

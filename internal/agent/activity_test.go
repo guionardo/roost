@@ -110,3 +110,25 @@ func TestCollectIdleSecondsNonCooperativeProvider(t *testing.T) {
 	unblock()
 	waitIdleIdle(t)
 }
+
+func TestLastIdleError(t *testing.T) {
+	oldGet, oldTimeout := getIdle, idleTimeout
+	t.Cleanup(func() { getIdle, idleTimeout = oldGet, oldTimeout })
+	idleTimeout = time.Second
+
+	getIdle = func(context.Context) (time.Duration, error) { return 0, errors.New("helper missing") }
+	if got := collectIdleSeconds(context.Background()); got != -1 {
+		t.Fatalf("got %v, want -1", got)
+	}
+	if err := lastIdleError(); err != "helper missing" {
+		t.Fatalf("last idle error = %q", err)
+	}
+
+	getIdle = func(context.Context) (time.Duration, error) { return 10 * time.Second, nil }
+	if got := collectIdleSeconds(context.Background()); got != 10 {
+		t.Fatalf("got %v, want 10", got)
+	}
+	if err := lastIdleError(); err != "" {
+		t.Fatalf("last idle error after success = %q", err)
+	}
+}

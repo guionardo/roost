@@ -15,17 +15,21 @@ $root = "C:\ProgramData\Roost"
 $agentDir = Join-Path $root "agent"
 $logDir = Join-Path $root "logs"
 $logFile = Join-Path $logDir "agent.log"
+$idleDir = Join-Path $logDir "idle"
 $taskName = "RoostAgent"
-New-Item -ItemType Directory -Force -Path $agentDir, $logDir | Out-Null
+$idleTaskName = "RoostAgentIdle"
+New-Item -ItemType Directory -Force -Path $agentDir, $logDir, $idleDir | Out-Null
 
-# Clear a stale running task before replacing the executable; Task Scheduler can
+# Clear stale running tasks before replacing the executable; Task Scheduler can
 # otherwise refuse with 0x800710E0.
 Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue
+Stop-ScheduledTask -TaskName $idleTaskName -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like "*agent-run.cmd*" } |
+    Where-Object { $_.CommandLine -like "*agent-run.cmd*" -or $_.CommandLine -like "*agent-idle-run.cmd*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process roost-agent -ErrorAction SilentlyContinue | Stop-Process -Force
 Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
+Unregister-ScheduledTask -TaskName $idleTaskName -Confirm:$false -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
 
 $exe = Join-Path $agentDir "roost-agent.exe"
@@ -60,6 +64,18 @@ if errorlevel 1 (
 "@
 Set-Content -Path $runner -Value $cmd -Encoding ASCII
 
+$idleRunner = Join-Path $agentDir "agent-idle-run.cmd"
+$idleCmd = @"
+@echo off
+:run
+"$exe" -idle-helper -log-file "$logFile"
+if errorlevel 1 (
+  ping -n 4 127.0.0.1 >nul
+  goto run
+)
+"@
+Set-Content -Path $idleRunner -Value $idleCmd -Encoding ASCII
+
 $action = New-ScheduledTaskAction -Execute $runner -WorkingDirectory $agentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
@@ -67,4 +83,11 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-Write-Host "installed $taskName for $user with a limited token (not SYSTEM)"
+$idleAction = New-ScheduledTaskAction -Execute $idleRunner -WorkingDirectory $agentDir
+$idleTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
+$idlePrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+$idleSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+Register-ScheduledTask -TaskName $idleTaskName -Action $idleAction -Trigger $idleTrigger -Principal $idlePrincipal -Settings $idleSettings -Force | Out-Null
+Start-ScheduledTask -TaskName $idleTaskName -ErrorAction SilentlyContinue
+
+Write-Host "installed $taskName (startup) and $idleTaskName (interactive idle helper) for $user with a limited token (not SYSTEM)"

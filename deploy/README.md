@@ -17,9 +17,14 @@
   home and `sudo` rights. Without an existing user the installer creates the
   hardened `roost-agent` system user, whose terminal cannot sudo.
 - macOS: the agent runs as the installing user (launchd).
-- Windows: the scheduled task runs as the installing user with a limited token,
-  not `SYSTEM`. A dedicated non-admin account is recommended. The task has no
-  execution time limit and restarts up to three times after a self-update.
+- Windows: the `RoostAgent` scheduled task runs at startup as the installing
+  user with a limited token (not `SYSTEM`, `LogonType S4U`). A dedicated
+  non-admin account is recommended. The task has no execution time limit and
+  restarts up to three times after a self-update. The installer also registers
+  `RoostAgentIdle`, an at-logon interactive task running `roost-agent.exe
+  -idle-helper` in the user session so local console idle time is available to
+  the session-0 main agent. Re-run `install-agent.ps1` once on existing Windows
+  hosts to add the helper task.
 - Legacy Linux installs that run `/usr/local/bin/roost-agent` as root are not
   non-root. Re-run `install-agent.sh` (as sudo) to migrate them to an existing
   login user or the hardened `roost-agent` fallback.
@@ -262,7 +267,24 @@ The dashboard's **Check update** and **Check updates** buttons send a
 `check_update` message so agents check immediately instead of waiting for the
 6-hour ticker. Agents `v0.0.17` and later reply with `update_status`
 (`up_to_date`, `updating`, or `failed`); older agents fall back to a version
-comparison.
+comparison. Background update results are also reported and persisted per
+machine in `control.json`; the dashboard shows **update failed** with the error
+and flags machines whose version differs from the hosted manifest as **update
+available**.
+
+When the server has no data for a host (offline, wrong token, update failure,
+idle failure), run on the machine:
+
+```bash
+roost-agent -status
+```
+
+It needs no token or server connection. It reads the local status file next to
+the agent log (`status.json`) and prints the version, server/channel, token
+presence, connection state and last error, idle value/error, and the last update
+status/error. A missing or stale status file means the agent is not running or
+is using a different log/status path. On Windows run
+`C:\ProgramData\Roost\agent\roost-agent.exe -status`.
 
 ## Agent event logs
 
