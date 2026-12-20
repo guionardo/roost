@@ -64,17 +64,16 @@ if errorlevel 1 (
 "@
 Set-Content -Path $runner -Value $cmd -Encoding ASCII
 
-$idleRunner = Join-Path $agentDir "agent-idle-run.cmd"
-$idleCmd = @"
-@echo off
-:run
-"$exe" -idle-helper -log-file "$logFile"
-if errorlevel 1 (
-  ping -n 4 127.0.0.1 >nul
-  goto run
-)
-"@
-Set-Content -Path $idleRunner -Value $idleCmd -Encoding ASCII
+$idleRunner = Join-Path $agentDir "agent-idle-run.vbs"
+$idleVbs = @'
+Set sh = CreateObject("WScript.Shell")
+cmd = Chr(34) & "__EXE__" & Chr(34) & " -idle-helper -log-file " & Chr(34) & "__LOG__" & Chr(34)
+Do
+  sh.Run cmd, 0, True
+  WScript.Sleep 4000
+Loop
+'@.Replace("__EXE__", $exe).Replace("__LOG__", $logFile)
+Set-Content -Path $idleRunner -Value $idleVbs -Encoding ASCII
 
 $action = New-ScheduledTaskAction -Execute $runner -WorkingDirectory $agentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
@@ -83,7 +82,9 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-$idleAction = New-ScheduledTaskAction -Execute $idleRunner -WorkingDirectory $agentDir
+# Run through wscript.exe (GUI subsystem) so the helper has no console attached
+# to the installer/user shell and is not terminated with STATUS_CONTROL_C_EXIT.
+$idleAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\wscript.exe" -Argument "//B //Nologo `"$idleRunner`"" -WorkingDirectory $agentDir
 $idleTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $idlePrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $idleSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
