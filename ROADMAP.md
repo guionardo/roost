@@ -256,9 +256,10 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   and the dashboard server line
 - [x] Per-filesystem storage: used/free/total for every real mount, with
   `device`/`mountpoint` Prometheus labels and a dashboard storage table
-- [ ] SMART status for storage: per-drive health and attributes (temperature,
-  reallocated sectors, wear) in the dashboard and Prometheus; define agent-side
-  tooling and privilege requirements (smartctl/native, non-root constraints)
+- [x] SMART status for storage: external read-only `smartctl` 7.0+ background
+  poll (30m, 5 s timeout, no auto-install), per-drive health/temperature/wear/
+  reallocated sectors in dashboard detail + `roost_smart_*` Prometheus gauges,
+  and install/permission remediation in detail/log/`-status` (ADR-0021)
 - [x] Dashboard live updates over authenticated `/api/ws` refresh signal; 15 s
   polling fallback
 - [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit

@@ -76,6 +76,11 @@ roost_mem_total_bytes{...}
 roost_disk_used_bytes{...,device="...",mountpoint="..."}
 roost_disk_total_bytes{...,device="...",mountpoint="..."}
 roost_disk_free_bytes{...,device="...",mountpoint="..."}
+roost_smart_available{...,machine="...",name="..."}
+roost_smart_health{...,device="...",model="..."}
+roost_smart_temperature_celsius{...,device="...",model="..."}
+roost_smart_wear_percent{...,device="...",model="..."}
+roost_smart_reallocated_sectors{...,device="...",model="..."}
 roost_uptime_seconds{...}
 roost_agent_uptime_seconds{...}
 roost_idle_seconds{...}
@@ -94,3 +99,11 @@ reported as unknown and omitted). The Roost dashboard treats `< 300` seconds as
 active and `>= 300` seconds as inactive; unknown periods are gaps. Grafana's
 **User active** and **Active time %** panels use this threshold (`< bool 300`)
 over the selected time range (1–7 days).
+
+`roost_smart_available` is `1` when the agent's cached SMART report state is
+`ok` (including partial drive errors) and `0` for missing tool, permission, or
+error; `roost_smart_health` is `1` for `passed` and `0` for `failed`, with
+`unknown` omitted. Temperature, wear, and reallocated-sector gauges are emitted
+only when the drive report carries a value. The SMART series are absent for
+older agents and when polling is disabled (`-smart-interval 0`). Grafana owns
+durable history (ADR-0004, ADR-0021).

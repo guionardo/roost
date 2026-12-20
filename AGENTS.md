@@ -135,7 +135,8 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   `github.com/shirou/gopsutil/v4`, `github.com/creack/pty`,
   `github.com/guionardo/go/mid` (ADR-0012), and `github.com/lextoumbourou/idle`
   with its transitive `purego`, `godbus/dbus/v5`, and `jezek/xgb` (ADR-0010).
-  Anything else needs an ADR.
+  Anything else needs an ADR. The optional read-only `smartctl` subprocess
+  (smartmontools 7.0+, ADR-0021) is a runtime tool, not a Go dependency.
 - **No `release` package from `guionardo/go`** — it cannot build as a dependency
   (the swapper binaries are generated, not committed).
 
@@ -152,7 +153,12 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   in the live deployment) pulls `/metrics` with a bearer token from
   `ROOST_METRICS_TOKEN` (ADR-0004). The same endpoint exposes server uptime,
   goroutines, RSS, heap, and GC counters. Disk metrics are emitted per mounted
-  filesystem with `device`, `mountpoint`, and `fstype` labels.
+  filesystem with `device`, `mountpoint`, and `fstype` labels. Optional
+  read-only `smartctl` polling (smartmontools 7.0+, default 30m,
+  `-smart-interval 0` disables) attaches cached per-drive
+  health/temperature/wear/reallocated-sector gauges (`roost_smart_*`), with
+  install/permission remediation on the detail page, agent log, and `-status`
+  (ADR-0021).
 - Sessions are HS256 JWTs (12 h, `sub`/`name`/`role`/`auth_mode` claims) in
   `HttpOnly` `SameSite=Lax` cookies (`Secure` over TLS or trusted-proxy HTTPS);
   agent tokens are 32-byte random secrets stored only as SHA-256 hashes
@@ -260,6 +266,7 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 | [0018](./docs/adr/0018-agent-file-transfer.md) | Agent file transfer (design constraints) | Proposed |
 | [0019](./docs/adr/0019-update-replay-protection.md) | Signed sequence update replay protection | Accepted |
 | [0020](./docs/adr/0020-agent-event-log.md) | Agent event log with size rotation and retrieval | Accepted |
+| [0021](./docs/adr/0021-smart-storage-status.md) | External smartctl for SMART storage health | Accepted |
 
 ## Current status
 
@@ -289,6 +296,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   (5 min threshold, Windows interactive idle helper auto-updated from signed
   manifest asset `windows/idle`, `roost_idle_seconds` + Grafana panels;
   ADR-0010); the dashboard shows failed/outdated agent updates, agents expose
-  local `-status` diagnostics, and Windows executables embed version properties.
+  local `-status` diagnostics, and Windows executables embed version properties;
+  SMART storage status comes from an existing `smartctl` 7.0+ (background 30m
+  poll, no auto-install, remediation on detail/log/`-status`, `roost_smart_*`
+  gauges; ADR-0021).
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.

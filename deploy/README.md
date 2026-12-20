@@ -299,6 +299,19 @@ status/error. A missing or stale status file means the agent is not running or
 is using a different log/status path. On Windows run
 `C:\ProgramData\Roost\agent\roost-agent.exe -status`.
 
+## Agent SMART storage status
+
+Hosts need smartmontools **7.0+** (`smartctl`) installed separately; Roost never
+bundles or installs it. The agent polls `smartctl` read-only in the background
+(`-smart-interval` / `ROOST_SMART_INTERVAL`, default `30m`, default `-smartctl`
+/ `ROOST_SMARTCTL` looks up `smartctl` on `PATH`; `-smart-interval 0` disables
+polling). Per-drive health, temperature, wear, and reallocated sectors appear
+on the machine detail page and as `roost_smart_*` Prometheus gauges. Missing
+tooling or permissions surface install/privilege remediation on the detail
+page, in the agent event log (`smart status`/`smart drive`), and in
+`roost-agent -status`. See [`../docs/smart-status.md`](../docs/smart-status.md)
+and ADR-0021 for per-OS install and privilege guidance.
+
 ## Agent event logs
 
 Agents write JSONL events to the service user's state directory:
