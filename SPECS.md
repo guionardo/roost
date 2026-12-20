@@ -7,7 +7,7 @@ Construir um sistema próprio de monitoramento e acesso remoto para máquinas da
 
 > Decisões de arquitetura vigentes: [`docs/adr/`](./docs/adr/). Onde divergirem deste documento, as ADRs prevalecem (ex.: ADR-0003 substitui SQLite; ADR-0013 define o dashboard em HTML/JS; ADR-0014 define a atualização do agente; ADR-0015 define os usuários de serviço não-root).
 
-> **Status (2026-12-15):** v1 implementado e em teste na NanoPi (servidor + agente, Prometheus/Grafana conectados); autenticação v2.0 (modos local/OIDC, papéis e manutenção) implementada. Ver [`ROADMAP.md`](./ROADMAP.md).
+> **Status (2026-12-20):** v1 e v2.0 (autenticação local/OIDC, papéis, manutenção) implementados e em teste na NanoPi (servidor `v0.0.28-test`, Prometheus/Grafana conectados); detecção de ociosidade, helper Windows, diagnóstico local do agente e terminal ConPTY verificados em `mauricio`. Ver [`ROADMAP.md`](./ROADMAP.md).
 
 ### Premissas de operação
 - Rodar com **baixo consumo de memória e CPU**, inclusive em hardware modesto ou nós compartilhados com outros serviços.

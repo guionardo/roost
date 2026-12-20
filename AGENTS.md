@@ -286,8 +286,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   window in `v0.0.22-test`; Windows ConPTY in `v0.0.23-test`; `/metrics`,
   `/api/server`, and the dashboard show server runtime and every mounted
   filesystem's used/free/total bytes; user idle-time detection is best-effort
-  (5 min threshold, Windows interactive idle helper, `roost_idle_seconds` +
-  Grafana panels; ADR-0010); the dashboard shows failed/outdated agent updates
-  and agents expose local `-status` diagnostics.
+  (5 min threshold, Windows interactive idle helper auto-updated from signed
+  manifest asset `windows/idle`, `roost_idle_seconds` + Grafana panels;
+  ADR-0010); the dashboard shows failed/outdated agent updates, agents expose
+  local `-status` diagnostics, and Windows executables embed version properties.
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.
