@@ -1,0 +1,82 @@
+# Agent file transfer — design
+
+- Date: 2026-12-20
+- Status: Proposed
+- Related: ADR-0018 (agent file transfer, promote to Accepted), ADR-0002 (outbound WSS), ADR-0004 (no server staging/disk writes), ADR-0005 (roles/auth), ADR-0013 (plain embedded dashboard)
+
+## Intent
+
+Let an operator/admin browse configured directories, inspect files, download files, and upload files on an opted-in machine through the dashboard, using the existing authenticated agent WebSocket. The server relays chunks in memory with backpressure and never stages files; the agent operates with its own user permissions inside explicitly configured roots and verifies uploads before committing them.
+
+## Decisions from discussion (approved)
+
+- **No default roots.** Agents expose no directories unless `-transfer-root` / `ROOST_TRANSFER_ROOTS` is configured. Per-machine `file_transfer_allowed` defaults **off** (stored in `control.json`, operator/admin toggle like `terminal_allowed`).
+- **Initial scope:** roots/list/stat, single-file download and upload with progress and cancel. No delete, rename, mkdir, recursive folder transfer, resume after disconnect, or server-side history/staging.
+- **Bounds:** 64 KiB chunks, 100 MiB default max file size (`-transfer-max-bytes` / `ROOST_TRANSFER_MAX_BYTES`), bounded queues/in-flight one chunk, no new dependencies.
+- **Upload:** `file_transfer_allowed` machine + operator/admin auth, write temp in destination directory, sync, verify size/SHA-256 independently on server and agent, commit via rename only after match; refuse overwrite unless the request explicitly sets `overwrite=true` (UI checkbox default off).
+- **Download:** agent precomputes SHA-256 before streaming (single extra read within max size), sends metadata, streams chunks; server verifies its streaming hash/size before writing the final chunk, serves `X-Roost-SHA256`; browser verifies downloaded bytes against that digest.
+- **Checksums:** server and agent both compute SHA-256 while streaming; mismatch/cancel deletes temp; upload response returns checksum/size. The dashboard uses a small pure-JS incremental SHA-256 module (`web/static/sha256.js`, no dependency, works on plain-HTTP LAN where `crypto.subtle` is unavailable) to verify streamed downloads against `X-Roost-SHA256` without buffering a second copy.
+- **Transfer lifecycle/security:** the server keeps an in-memory active-transfer registry (id, machine, user, role, JWT expiry, cancel func). Enabling maintenance cancels non-admin transfers; disabling `file_transfer_allowed` cancels that machine's active transfers; a transfer is bound to the owner's JWT expiry (context deadline/timer) and cancels (sending `file_cancel` so the agent removes its temp file) on expiry. Logout/session revoke behavior matches terminal (not retroactive beyond JWT/maintenance hooks).
+- **Atomic no-clobber commit:** with `overwrite=false`, commit uses `os.Root.Link(temp, dest)` (atomic failure if destination exists) then removes the temp link; `overwrite=true` uses `os.Root.Rename` (replace). Filesystems without hardlink support return an explicit error for `overwrite=false` rather than falling back to a racy check.
+- **Concurrency bounds:** at most one active streaming file transfer per machine and at most 4 server-wide (`maxActiveFileTransfers = 4`); excess requests get HTTP 429 with a clear error. File frame channel buffer is 4 envelopes (protocol keeps one chunk in flight), bounding per-transfer memory; list/stat requests are short TTL requests.
+
+## Goals
+
+- Agent roots config repeated `-transfer-root` (or path-list env `ROOST_TRANSFER_ROOTS`), cleaned absolute paths; `-transfer-max-bytes` positive default `100 << 20`; invalid config logs a clear startup error and exits 2.
+- Per-machine `file_transfer_allowed` in API/store/dashboard; all file endpoints require operator/admin, allowed machine, online agent, configured roots; viewer 403; disabled 403; offline 503.
+- Path safety: reject non-absolute paths, `..` escapes, paths outside roots, symlink escapes; use Go `os.Root` for all file operations inside a root (including rename/temp file) and validate upload names reject both `/` and `\` and control/NUL characters.
+- Stateless server: no file content persisted/logged, no temp files on server, bounded mem queues; audit log only metadata (machine, user, direction, path, size, result).
+- Reliable chunk protocol with explicit sequence numbers, acks, error codes, cancel in both directions.
+- Dashboard file browser UI: list roots/entries, navigate dirs/up, stat details, upload (progress/cancel, overwrite checkbox), download (progress/cancel, checksum verified), clear errors.
+- Docs: ADR-0018 Accepted, `docs/file-transfer.md`, AGENTS/ROADMAP updates.
+
+## Non-goals
+
+- SFTP/SSH or server-initiated connections; server staging/caching/disk writes; transfer resume after WS reconnect; directory recursion/download archive; delete/rename/mkdir/chmod; shared links; per-machine sub-roots/ACLs beyond configured roots and machine allowlist; binary framing (base64 envelope accepted initially per ADR-0018).
+
+## Design
+
+### Protocol (`internal/protocol`)
+
+Add constants/payloads (exact tags pinned in the plan):
+
+- Request/response: `file_list` → `file_list_result`, `file_stat` → `file_stat_result`; payloads `FileListRequest{Path}`, `FileListResult{Path, Parent, Separator, Roots, Entries, MaxBytes, Error}`, `FileEntry{Name, Path, IsDir, IsSymlink, Size, Modified}`, `FileStatResult{Path, Name, IsDir, IsSymlink, Size, Modified, Error}`; `ErrorCode` string (`outside_roots`, `not_found`, `exists`, `too_large`, `permission`, `invalid`, `io`, `cancelled`, `offline`).
+- Streaming: `file_download_start{id,path}` (server→agent), `file_download_meta{id,path,name,size,sha256,modified}` (agent→server), `file_download_chunk{id,seq,data,eof}` (agent→server), `file_ack{id,seq}` (both directions for chunk ack), `file_upload_start{id,dir,name,size,overwrite}` (server→agent), `file_upload_chunk{id,seq,data}` (server→agent), `file_upload_done{id,size}` (server→agent), `file_upload_staged{id,sha256,size}` (agent→server after temp sync/close), `file_commit{id}` (server→agent after server/agent SHA-256 match), `file_done{id,path,sha256,size}` (agent→server final commit/result), `file_error{id,code,message}`, `file_cancel{id}`.
+- Envelope `ID` is transfer/request correlation ID; streaming payloads also carry `id`. JSON `[]byte` base64 as elsewhere; each chunk ≤64 KiB raw.
+
+### Agent (`internal/agent/files*.go`)
+
+- Config `TransferRoots []string`, `TransferMaxBytes int64`; CLI flags `-transfer-root` repeatable (`flag.Func` append; env `ROOST_TRANSFER_ROOTS` split by `os.PathListSeparator` and cleaned/abs) and `-transfer-max-bytes` (`ROOST_TRANSFER_MAX_BYTES`, default `100 << 20`, must be >0). Root validation: clean/abs; root must be usable directory at operation time; empty roots means all operations fail `outside_roots` with clear message.
+- `fileManager` attached to `Agent`: `transfers map[string]chan protocol.Envelope` keyed by transfer ID; `write` function passed from session; `Dispatch(env)` routes ack/cancel/upload frames to goroutine channel (buffered, protocol allows one chunk in flight; unmatched ID ignored or error? server owner only; ignore). CloseAll on agent session disconnect/cancel cleanup temp files.
+- Path helper `openRootFor(path) (*os.Root, rel string, root string, error)`: check absolute, match a configured root prefix using `filepath.Rel` (`..`/absolute rejected), then `os.OpenRoot(root)`; clean rel (`"."` for root). `List/Stat`: use root.Open/ReadDir/Lstat/Stat; root listing (empty path) returns roots/separator/max_bytes; entry paths are host-native joined absolute under root; symlink entries flagged; symlink escapes fail via os.Root. Upload: validate `dir` inside root and `name` basename only (reject empty, `.`, `..`, `/`, `\`, NUL/control); ensure dir exists/is dir via root; check destination exists -> `exists` unless overwrite; ensure file size feasible; temp name `.roost-upload-<random>.tmp` in same dir with `O_CREATE|O_EXCL|O_WRONLY`, mode 0600; write chunks sequential (seq check), hash; on done check size ≤ max and exact bytes; sync+close; send `file_upload_staged`; wait `file_commit` (or cancel/error) while routing; on commit rename via `os.Root.Rename(tempRel, destRel)` (overwrite flag determines pre-existing check; temp removed on any error/cancel/disconnect); send `file_done`. Download: validate file inside root, regular file, size ≤ max; read file to compute SHA-256 (streaming), seek 0; send meta; read chunks, send `file_download_chunk` with seq/eof, wait matching `file_ack`; on cancel/error stop; sequential only.
+- List/stat handled in goroutines using write mutex so agent read loop never blocks; write frames via existing per-session write function (mutex around WebSocket write). Log metadata only at transfer start/end/failure (`direction`, `path`, `size`, `result`, no content).
+
+### Server hub/relay (`internal/server/hub.go` + handlers)
+
+- `Hub.SendWait(ctx, machineID, msg) error`: blocking enqueue with ctx/agent-done select (unlike drop-on-full `Send`); used for file frames. `RegisterFileChannel(id)`, `UnregisterFileChannel(id)`, `deliverFileEnvelope(env)` routes agent file messages by envelope ID to registered channel (buffered 16, protocol one chunk in flight; nonblocking drop is a protocol violation → channel consumer error). `RequestFileList`/`RequestFileStat` use channel + TTL and return decoded result/error.
+- `agentReader` switch adds file response/frame types and calls `deliverFileEnvelope`.
+- HTTP endpoints (all role `operate` via route middleware, allowed/online check helper):
+  - `GET /api/machines/{id}/files?path=` → list (empty path roots) or JSON error mapped from agent code (400/403/404/413/409/502/503).
+  - `GET /api/machines/{id}/files/stat?path=` → stat.
+  - `GET /api/machines/{id}/files/download?path=` → register transfer ID/channel, send `file_download_start` via `SendWait`, await `file_download_meta` (timeout 10s) then set `Content-Length` (meta.Size), `Content-Type: application/octet-stream`, `Content-Disposition: attachment; filename="..."` (sanitized), `X-Roost-SHA256`; stream chunk events, verify seq/order, write data to `http.ResponseWriter` (flush), update hasher; on final `eof` chunk verify total size/hash against meta **before writing that final chunk**, then write it; if mismatch or cancel, send `file_cancel`, abort response without completing (Content-Length mismatch), log metadata error; ack each chunk except final failure; unregister/cancel on request context done; no server disk writes.
+  - `PUT /api/machines/{id}/files/upload?dir=&name=&overwrite=false` (raw body; reject Content-Length > max if agent max known? list/stat returns max; HTTP handler can accept and let agent enforce max; pass declared size = Content-Length if >=0 else -1): register channel, `file_upload_start`, wait ack-ready or error (maybe use `file_ack{id,seq:0}` as ready or a dedicated `file_upload_ready`? Pin: server waits with short TTL for either `file_error` or `file_ack{seq:0}` meaning ready), read request body chunks up to 64 KiB, update server hasher, `SendWait` `file_upload_chunk{id,seq,data}`, wait `file_ack{id,seq}`, repeat; on EOF send `file_upload_done{id,size}`; await `file_upload_staged` (TTL) compare SHA-256+size with server hash; on mismatch send `file_cancel`, response 502/400 and agent deletes temp; on match send `file_commit`, await `file_done`, respond 200 JSON `{path,size,sha256}`; on client disconnect/abort/context done send `file_cancel` (best effort `SendWait` short ctx), unregister; map agent error codes to HTTP status.
+  - Cancel: UI aborts XHR/fetch request; no separate cancel endpoint needed—the server detects request context done.
+- Active transfer registry in `Server`: `map[string]activeFileTransfer` keyed transfer ID + per-machine lock/count and global count; request handler registers before starting agent frame and unregisters on return; per-machine cap 1, global cap 4 -> 429; contexts cancelled by: request disconnect, maintenance enable for non-admin owners, `file_transfer_allowed` toggled off for machine, owner JWT expiry timer/context deadline. Cancellation path sends best-effort `file_cancel` with short timeout and cleans registry; agent removes temp/stop reading.
+- `Machine`/`MachineView`/store `FileTransferAllowed` default false; `PATCH /api/machines/{id}` request accepts pointer `file_transfer_allowed` alongside `terminal_allowed` (at least one field required; unknown ignored? existing pattern); `Store.SetFileTransferAllowed`; persisted in control.json; machine view includes field; detail/list expose it; last-seen config.
+- Audit metadata logs at server on transfer success/failure only (`slog.Info/Warn("file transfer", "machine", name/id, "user", username, "direction", "upload|download", "path", path, "size", bytes, "result", "ok|error|cancelled")`); never log content or checksums? checksum not secret but metadata okay; avoid content.
+
+### Dashboard (`web/static/app.js` + styles)
+
+- Detail page actions: **Allow file transfer** / **Disable file transfer** button for managers (like terminal), visibility only when manager; files button **Browse files** (disabled **File transfer disabled** when not allowed; title guidance). Maybe display file transfer enabled status in card/actions; if machine offline disable? Button opens modal when allowed+online.
+- Files modal: current path/root breadcrumbs, Up/Refresh, entries table (name/directory icon/link, size/modified, Open for dirs, Download for files, Stat optional tooltip/details), `max_bytes` indicator; roots listed on empty path; errors shown in modal; Esc/Close.
+- Download button: `fetch` stream with AbortController, progress bar bytes/total, collect chunks (bounded by max), compute SHA-256 via `crypto.subtle.digest` over blob/arrayBuffer, compare `X-Roost-SHA256`, then trigger browser save via Blob URL; show verified checksum or mismatch error; Cancel aborts request.
+- Upload: hidden file input + selected name, overwrite checkbox default unchecked, Upload button disabled without file; `XMLHttpRequest` PUT to upload endpoint with `onprogress` progress bar and Cancel (`xhr.abort()`); response JSON shows path/size/sha256; refresh listing; errors displayed from JSON `{error}`; clear filename after success; no server staging.
+- Viewer has no buttons/API calls; machine allowlist off hides/disables browser; `file_transfer_allowed` updates from poll and PATCH response.
+- CSP-safe DOM via `h()`; no inline scripts; existing styles + minor `.files-table`, progress bar/warning classes.
+
+## Testing and verification
+
+- Agent unit tests: roots/empty roots config; path resolution outside root/`..`/symlink escape; name validation; list/stat entries; upload happy path (temp→sync→staged→commit→rename/Link no-clobber, checksum/size, overwrite false/true, concurrent destination creation, too_large, cancel/error removes temp); download meta/prehash, chunk seq/eof, ack flow, cancel; transfer manager dispatch unmatched ID; metadata logging no content; cross-builds Linux armv7/amd64, darwin arm64/amd64, Windows amd64.
+- Server tests: allowlist default false, PATCH persistence and disable-cancels-active, authorization matrix for file endpoints (viewer 403, unauth 401); Hub SendWait context/offline, file channel routing, list/stat request timeout; WS fake-agent list/stat/download/upload protocol, checksum mismatch, cancel, maintenance/JWT expiry cancellation, too_large/error mapping, per-machine/global 429 caps, no server file writes (temp server data dir unchanged), audit metadata logs; detail machine view fields.
+- Dashboard: `node --check` and Node SHA-256 vector test for `web/static/sha256.js` (empty, "abc", multi-block, chunked updates); local headless Chrome smoke with local server/agent + temp transfer root: toggle allow, list roots/dirs, upload/download roundtrip with checksum/progress (including simulated plain-HTTP no `crypto.subtle`), overwrite guard and path error; cancel upload maybe with large file/abort; verify no content logged/committed on cancel/mismatch.
+- Docs: ADR-0018 Accepted with final flags/limits/protocol/security/HTTP API; `docs/file-transfer.md` operator guide (roots config, allowlist, UI, HTTP API/error codes, checksum, audit/logging, limits, security caveats, examples); AGENTS architecture/status/ADR row; ROADMAP mark file transfer `[x]`; `make check`, `git diff --check`.
