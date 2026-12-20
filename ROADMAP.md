@@ -260,6 +260,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   poll (30m, 5 s timeout, no auto-install), per-drive health/temperature/wear/
   reallocated sectors in dashboard detail + `roost_smart_*` Prometheus gauges,
   and install/permission remediation in detail/log/`-status` (ADR-0021)
+- [-] Frontend troubleshooting/help page with setup instructions (for example,
+  read-only SMART device access for `smartctl`) and links from detail-page
+  remediation callouts
 - [x] Dashboard live updates over authenticated `/api/ws` refresh signal; 15 s
   polling fallback
 - [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit
