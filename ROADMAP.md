@@ -245,12 +245,13 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   explicit close endpoint, maintenance/JWT-expiry/agent-disconnect termination
   (ADR-0007)
 - [-] Multiple terminal sessions per machine
-- [-] Agent file transfer: upload/download files between the dashboard and a
-  host through the agent. Stream chunks over the authenticated relay, show
-  progress and allow cancel, verify checksums, cap file size, and operate with
-  the agent user's permissions. Require an explicit path/allowlist policy
-  (no traversal or symlink escape) and avoid staging files on the server.
-  See proposed ADR-0018.
+- [x] Agent file transfer: opt-in `file_transfer_allowed` per machine,
+  `os.Root` configured roots (`-transfer-root`/`ROOST_TRANSFER_ROOTS`, no
+  defaults; `-transfer-max-bytes` default 100 MiB), list/stat/download/upload
+  with 64 KiB seq/ack chunks, temp+SHA-256 commit (`os.Root.Link` no-clobber or
+  explicit `Rename` overwrite), 1/machine + 4 global caps, metadata-only audit,
+  maintenance/disable/JWT/agent-reset cancellation, dashboard file browser and
+  pure-JS checksum verification (ADR-0018)
 - [x] User idle time detection: active/inactive/unknown in dashboard, 5 min
   threshold, idle module (Linux/macOS) + interactive-session GUI helper
   `roost-agent-idle.exe` (Windows), auto-updated via signed manifest asset

@@ -198,6 +198,19 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   Close uses `term_close` or `POST /api/machines/{id}/terminal/close`;
   maintenance, JWT expiry, agent disconnect, PTY exit and grace expiry
   terminate sessions (including detached non-admin sessions).
+- File transfer is opt-in per machine (`file_transfer_allowed`, default off,
+  operator/admin only) and only serves configured agent roots
+  (`-transfer-root`/`ROOST_TRANSFER_ROOTS`, no defaults; `-transfer-max-bytes`
+  default 100 MiB). 64 KiB raw chunks stream through the agent WebSocket with
+  seq/ack flow control, bounded channels, one active transfer per machine and
+  four server-wide; server stages nothing on disk. All paths go through
+  `os.Root` (reject outside roots/`..`/symlink escapes); uploads write 0600
+  temp files, server+agent SHA-256/size verify, then commit via atomic
+  `os.Root.Link` for no-clobber (default) or `Rename` for explicit overwrite;
+  downloads pre-hash, verify the final chunk before writing it, and expose
+  `X-Roost-SHA256` verified by pure-JS dashboard SHA-256. Maintenance,
+  allowlist disable, JWT expiry, agent reset/disconnect and request abort cancel
+  active transfers (`file_cancel`); logs carry metadata only (ADR-0018).
 - Process lists are on demand: the agent filters by name, user, or PID before
   applying offset/limit; the dashboard has a search box and **Load more**.
 - Agent event logs are JSONL with size rotation (2 MiB × 3) under the service
@@ -270,7 +283,7 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 | [0015](./docs/adr/0015-non-root-service-users.md) | Non-root service users and terminal boundary | Accepted |
 | [0016](./docs/adr/0016-signed-agent-manifests.md) | Ed25519-signed agent manifests | Accepted |
 | [0017](./docs/adr/0017-process-search-pagination.md) | Agent-side process search and pagination | Accepted |
-| [0018](./docs/adr/0018-agent-file-transfer.md) | Agent file transfer (design constraints) | Proposed |
+| [0018](./docs/adr/0018-agent-file-transfer.md) | Agent file transfer with rooted chunk relay | Accepted |
 | [0019](./docs/adr/0019-update-replay-protection.md) | Signed sequence update replay protection | Accepted |
 | [0020](./docs/adr/0020-agent-event-log.md) | Agent event log with size rotation and retrieval | Accepted |
 | [0021](./docs/adr/0021-smart-storage-status.md) | External smartctl for SMART storage health | Accepted |
@@ -308,6 +321,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   local `-status` diagnostics, and Windows executables embed version properties;
   SMART storage status comes from an existing `smartctl` 7.0+ (background 30m
   poll, no auto-install, remediation on detail/log/`-status`, `roost_smart_*`
-  gauges; ADR-0021).
+  gauges; ADR-0021); agent file transfer is opt-in per machine over configured
+  `os.Root` roots with 64 KiB seq/ack chunks, temp+checksum commit, atomic
+  no-clobber link or explicit overwrite, 1/machine + 4 global caps, lifecycle
+  cancellation and pure-JS download checksum verification (ADR-0018).
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.
