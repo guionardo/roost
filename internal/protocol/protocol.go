@@ -23,6 +23,7 @@ const (
 	TypeGetLogs      = "get_logs"
 	TypeLogs         = "logs"
 	TypeTermOpen     = "term_open"
+	TypeTermReady    = "term_ready"
 	TypeTermData     = "term_data"
 	TypeTermResize   = "term_resize"
 	TypeTermClose    = "term_close"
@@ -158,20 +159,21 @@ func (m AgentManifest) SequenceBytes() ([]byte, error) {
 // MachineView is a machine as shown to the dashboard: stored identity plus live
 // state merged in by the server.
 type MachineView struct {
-	ID              string        `json:"id"`
-	Name            string        `json:"name"`
-	Hostname        string        `json:"hostname"`
-	OS              string        `json:"os"`
-	Arch            string        `json:"arch"`
-	Version         string        `json:"version"`
-	TerminalAllowed bool          `json:"terminal_allowed"`
-	TerminalBusy    bool          `json:"terminal_busy"`
-	Online          bool          `json:"online"`
-	LastSeen        int64         `json:"last_seen"`
-	Metrics         *Metrics      `json:"metrics,omitempty"`
-	Update          *UpdateRecord `json:"update,omitempty"`
-	LatestVersion   string        `json:"latest_version,omitempty"`
-	UpdateAvailable bool          `json:"update_available,omitempty"`
+	ID                string        `json:"id"`
+	Name              string        `json:"name"`
+	Hostname          string        `json:"hostname"`
+	OS                string        `json:"os"`
+	Arch              string        `json:"arch"`
+	Version           string        `json:"version"`
+	TerminalAllowed   bool          `json:"terminal_allowed"`
+	TerminalBusy      bool          `json:"terminal_busy"`
+	TerminalSessionID string        `json:"terminal_session_id,omitempty"`
+	Online            bool          `json:"online"`
+	LastSeen          int64         `json:"last_seen"`
+	Metrics           *Metrics      `json:"metrics,omitempty"`
+	Update            *UpdateRecord `json:"update,omitempty"`
+	LatestVersion     string        `json:"latest_version,omitempty"`
+	UpdateAvailable   bool          `json:"update_available,omitempty"`
 }
 
 type TermOpen struct {
@@ -180,9 +182,16 @@ type TermOpen struct {
 	Rows      uint16 `json:"rows"`
 }
 
+type TermReady struct {
+	SessionID    string `json:"session_id"`
+	ResumeToken  string `json:"resume_token"`
+	GraceSeconds int    `json:"grace_seconds"`
+}
+
 type TermData struct {
 	SessionID string `json:"session_id"`
 	Data      []byte `json:"data"`
+	Offset    int64  `json:"offset,omitempty"`
 }
 
 type TermResize struct {

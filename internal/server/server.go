@@ -344,8 +344,9 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
 		return
 	}
+	sess, _ := sessionFrom(r.Context())
 	sessionID := newRequestID()
-	term, err := s.Hub.StartTerminal(id, sessionID)
+	_, err := s.Hub.StartTerminal(id, sessionID, terminalOwner{role: sess.Role, expires: sess.ExpiresAt})
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "terminal already open"})
 		return
@@ -361,13 +362,16 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(1 << 20)
-	sess, _ := sessionFrom(r.Context())
 	remove := s.trackConn(sess, conn)
 	defer remove()
 	if s.Store.Maintenance() && sess.Role != RoleAdmin {
 		return
 	}
 
+	att, _, err := s.Hub.AttachTerminal(sessionID, 0)
+	if err != nil {
+		return
+	}
 	if !s.Hub.Send(id, protocol.Marshal(protocol.TypeTermOpen, sessionID, protocol.TermOpen{SessionID: sessionID, Cols: cols, Rows: rows})) {
 		return
 	}
@@ -412,7 +416,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		case <-done:
 			s.Hub.Send(id, protocol.Marshal(protocol.TypeTermClose, sessionID, struct{}{}))
 			return
-		case <-term.done:
+		case <-att.done:
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			_ = conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermExit, sessionID, protocol.TermExit{
 				SessionID: sessionID,
@@ -420,13 +424,13 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 				Error:     "agent disconnected",
 			}))
 			return
-		case td := <-term.data:
+		case td := <-att.data:
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if err := conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermData, sessionID, td)); err != nil {
 				s.Hub.Send(id, protocol.Marshal(protocol.TypeTermClose, sessionID, struct{}{}))
 				return
 			}
-		case te := <-term.exit:
+		case te := <-att.exit:
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			_ = conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermExit, sessionID, te))
 			return
