@@ -236,7 +236,11 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   blocked by policy on `mauricio`; evaluate SignPath/Certum/self-signed signing
   and the required publisher/hash policy exception. See
   [`docs/windows-code-signing.md`](./docs/windows-code-signing.md).
-- [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
+- [x] Windows: optional dedicated non-admin agent account via
+  `install-agent.ps1 -User <existing> | -CreateUser [-User <local-name>]`;
+  rejects Administrators members, grants S4U batch-logon right, resets managed
+  directory/token ACLs, keeps `RoostAgentIdle` in the interactive installer
+  session; default remains installing user with admin warning (ADR-0015)
 - [x] Friendly terminal-busy state: `terminal_busy` in the machine view, disabled
   **Terminal busy** action, and live updates when sessions start/end
 - [x] Terminal reconnect/resume after a browser or network drop: 2-minute

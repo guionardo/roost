@@ -18,10 +18,24 @@
   hardened `roost-agent` system user, whose terminal cannot sudo.
 - macOS: the agent runs as the installing user (launchd).
 - Windows: the `RoostAgent` scheduled task runs at startup as the installing
-  user with a limited token (not `SYSTEM`, `LogonType S4U`). A dedicated
-  non-admin account is recommended. The task has no execution time limit and
-  restarts up to three times after a self-update. The installer also registers
-  `RoostAgentIdle`, an at-logon interactive task running the GUI-subsystem
+  user with a limited token (not `SYSTEM`, `LogonType S4U`) by default. For a
+  dedicated non-admin identity, pass `-User NAME` with an existing account or
+  `-CreateUser` to create/reuse local `roost-agent` (combine `-CreateUser -User
+  NAME` for a custom local name). Explicit accounts must not be members of the
+  local Administrators group; the installer grants the account
+  `SeBatchLogonRight` for S4U, resets ACLs on the managed `agent`/`logs`
+  directories, and makes `agent-token` readable only by that account, `SYSTEM`
+  and Administrators. A newly created account gets a random unreported password
+  that the S4U task does not need. `RoostAgentIdle` stays in the installing
+  user's interactive session (granted access to `logs\idle` and the helper
+  executable), because only that session can read console input idle time. With
+  a dedicated agent account, the dashboard terminal, file-transfer roots,
+  process visibility and SMART access run as that account — grant it access to
+  the chosen roots/drives you want to manage. Re-running the installer with a
+  different account resets the managed directory/token ACLs for the new one.
+  The task has no execution time limit and restarts up to three times after a
+  self-update. The installer also registers `RoostAgentIdle`, an at-logon
+  interactive task running the GUI-subsystem
   helper `roost-agent-idle.exe` in the user session so local console idle time
   is available to the session-0 main agent without opening a console window.
   Re-run `install-agent.ps1` once on existing Windows hosts to add the helper
@@ -349,9 +363,15 @@ curl -fsSL http://<roost-host>:8080/download/install-agent.sh \
 ```
 
 ```powershell
-# Windows (Administrator)
+# Windows (Administrator): default runs as the installing user (limited S4U)
 irm http://<roost-host>:8080/download/install-agent.ps1 -OutFile $env:TEMP\install-agent.ps1
 & $env:TEMP\install-agent.ps1 -Server http://<roost-host>:8080 -Token <machine-token>
+
+# Optional dedicated local non-admin account (roost-agent):
+& $env:TEMP\install-agent.ps1 -Server http://<roost-host>:8080 -Token <machine-token> -CreateUser
+
+# Or use an existing non-admin account:
+& $env:TEMP\install-agent.ps1 -Server http://<roost-host>:8080 -Token <machine-token> -User 'DOMAIN\account'
 ```
 
 Use the HTTPS public URL when installing over Cloudflare Tunnel. `--binary`/

@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; Linux defaults to an existing non-root login user
+- Updated: 2026-12-10; Linux defaults to an existing non-root login user; 2026-12-20 Windows optional dedicated non-admin account
 
 ## Context
 
@@ -31,7 +31,17 @@ any PTY or agent compromise.
   argument.
 - macOS runs the agent as the installing user (launchd).
 - Windows runs the scheduled task as the installing user with `RunLevel Limited`
-  instead of `SYSTEM`; a dedicated non-admin account is recommended.
+  instead of `SYSTEM` by default, warning when that account is in
+  Administrators. `install-agent.ps1` also supports a dedicated non-admin
+  identity: `-User NAME` reuses an existing account and `-CreateUser` creates
+  (or reuses) a local account defaulting to `roost-agent` with a random
+  unreported password. Explicit accounts in Administrators are rejected; the
+  installer grants `SeBatchLogonRight` for S4U, resets ACLs on the managed
+  agent/log directories and token file, and grants read/modify access only to
+  the agent account (plus `SYSTEM`/Administrators where appropriate). The
+  interactive `RoostAgentIdle` helper stays under the installing user because
+  idle input is session-specific; the agent reads its state file from
+  `logs\idle`.
 
 ## Consequences
 
@@ -46,11 +56,20 @@ any PTY or agent compromise.
   directory ownership.
 - Self-update requires the agent's own directory to be writable by the service
   user.
-- Windows S4U tasks run without storing a password; verify the account has the
-  required logon rights on managed hosts.
+- Windows S4U tasks run without storing a password; the installer grants the
+  dedicated account `SeBatchLogonRight` (existing accounts in other nested
+  admin groups should still be verified as non-admin by the operator). A
+  dedicated account isolates the terminal, file-transfer roots, process list
+  and SMART access from the installing user's profile; grant it access to the
+  roots/drives you want it to manage, and expect SMART permission remediation
+  when `smartctl` needs elevation. Re-running with another account resets
+  managed directory ACLs, removing the previous service account's access.
 
 ## Alternatives considered
 
+- **Built-in `LocalService` on Windows** — avoids creating a user, but its
+  profile and per-folder permissions are less intuitive for terminal and
+  file-transfer roots; the installer uses an explicit local account instead.
 - **Keep the dedicated `roost-agent` user and grant sudoers** — the agent would
   still need `NoNewPrivileges` removed and a rule to become the login user; this
   is equivalent access with more moving parts.

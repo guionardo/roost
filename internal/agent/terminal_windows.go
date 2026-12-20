@@ -58,7 +58,10 @@ func startPTY(cols, rows uint16) (*ptyProcess, error) {
 	}
 	var currentDir *uint16
 	if home, err := os.UserHomeDir(); err == nil && home != "" {
-		currentDir, _ = windows.UTF16PtrFromString(home)
+		// Dedicated service accounts may not have a profile directory yet.
+		if info, err := os.Stat(home); err == nil && info.IsDir() {
+			currentDir, _ = windows.UTF16PtrFromString(home)
+		}
 	}
 
 	si := windows.StartupInfoEx{}

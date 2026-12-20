@@ -242,7 +242,11 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   detection; the GUI helper is the signed manifest asset `windows/idle` and is
   refreshed by agent self-updates automatically. Windows release binaries embed
   `RT_VERSION` properties (Guiosoft / Roost Agent / version) generated with
-  pinned `go-winres` at release time.
+  pinned `go-winres` at release time. `install-agent.ps1` defaults to the
+  installing user (S4U limited) and supports `-User`/`-CreateUser` for a
+  dedicated non-admin account, resetting managed ACLs/token access and granting
+  `SeBatchLogonRight` while keeping the idle helper in the interactive user
+  session (ADR-0015).
 - Local agent diagnostics: `roost-agent -status` prints the on-host status file
   (next to the log file, `status.json`) without needing token/network — version,
   server/channel, connection state and last error, idle value/error, and last
