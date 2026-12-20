@@ -1,3 +1,11 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="web/static/roost-mark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/roost-mark-light.svg">
+    <img src="docs/roost-mark-light.svg" alt="Roost" width="96" height="96">
+  </picture>
+</p>
+
 # Roost
 
 Self-hosted monitoring and remote access for machines on a LAN (and reachable
