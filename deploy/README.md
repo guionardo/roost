@@ -23,8 +23,11 @@
   restarts up to three times after a self-update. The installer also registers
   `RoostAgentIdle`, an at-logon interactive task running the GUI-subsystem
   helper `roost-agent-idle.exe` in the user session so local console idle time
-  is available to the session-0 main agent without opening a console window. Re-run `install-agent.ps1` once on existing Windows
-  hosts to add the helper task.
+  is available to the session-0 main agent without opening a console window.
+  Re-run `install-agent.ps1` once on existing Windows hosts to add the helper
+  task. After that, agent self-updates also refresh `roost-agent-idle.exe` from
+  the signed manifest's `windows/idle` asset (the running helper keeps serving
+  until the next logon), so helper updates no longer need an installer re-run.
 - Legacy Linux installs that run `/usr/local/bin/roost-agent` as root are not
   non-root. Re-run `install-agent.sh` (as sudo) to migrate them to an existing
   login user or the hardened `roost-agent` fallback.
@@ -173,7 +176,7 @@ Builds, into `dist/`:
 - `roost-agent_linux_amd64`, `roost-agent_linux_armv7`
 - `roost-agent_darwin_arm64`, `roost-agent_darwin_amd64`
 - `roost-agent_windows_amd64.exe`
-- `roost-agent-idle_windows_amd64.exe` (Windows GUI-subsystem idle helper)
+- `roost-agent_windows_idle.exe` (Windows GUI-subsystem idle helper; manifest asset `windows/idle`)
 - `install-agent.sh`, `install-agent.ps1`
 - `manifest.json` (version + SHA-256 per agent, Ed25519 signature)
 - `SHA256SUMS`
@@ -236,7 +239,8 @@ The server serves these from `-agents-dir` (default `agents`):
 - `/download/install-agent.ps1`
 - `/download/agent/manifest.json`
 - `/download/agent/<os>/<arch>` → `roost-agent_<os>_<arch>[.exe]`
-- `/download/agent-idle/windows/amd64` → `roost-agent-idle_windows_amd64.exe`
+- `/download/agent/windows/idle` → `roost-agent_windows_idle.exe` (the idle helper)
+- `/download/agent-idle/windows/amd64` → same helper (legacy URL)
 
 `make release` copies both scripts and generates `manifest.json` in `dist/`; put
 the agent binaries, scripts and manifest in the server's agents directory.

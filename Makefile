@@ -75,7 +75,7 @@ release:        ## Cross-build release binaries + SHA256SUMS into dist/
 	$(GO) run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/windows/agent-versioninfo.json --out cmd/agent/rsrc --arch amd64 --product-version "$(VERSION)" --file-version "$(WIN_FILE_VERSION)"; \
 	$(GO) run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/windows/helper-versioninfo.json --out cmd/agent-idle/rsrc --arch amd64 --product-version "$(VERSION)" --file-version "$(WIN_FILE_VERSION)"; \
 	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_windows_amd64.exe ./cmd/agent; \
-	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w -H=windowsgui" -o $(DIST)/roost-agent-idle_windows_amd64.exe ./cmd/agent-idle
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w -H=windowsgui" -o $(DIST)/roost-agent_windows_idle.exe ./cmd/agent-idle
 	@if [ -n "$(WINDOWS_SIGN_CMD)" ]; then $(WINDOWS_SIGN_CMD) "$(DIST)/roost-agent_windows_amd64.exe"; fi
 	cp deploy/install-agent.sh deploy/install-agent.ps1 $(DIST)/
 	$(GO) run ./cmd/agent-manifest -version "$(VERSION)" -dir "$(DIST)" -out "$(DIST)/manifest.json" $(SIGN_FLAG)

@@ -12,6 +12,7 @@ func TestAssetKey(t *testing.T) {
 		{"roost-agent_linux_amd64", "linux/amd64", true},
 		{"roost-agent_darwin_arm64", "darwin/arm64", true},
 		{"roost-agent_windows_amd64.exe", "windows/amd64", true},
+		{"roost-agent_windows_idle.exe", "windows/idle", true},
 		{"roost_linux_armv7", "", false},
 		{"roost-agent_bad", "", false},
 	}

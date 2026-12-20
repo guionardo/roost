@@ -31,6 +31,7 @@ var agentAssets = map[string]string{
 	"darwin/arm64":  "roost-agent_darwin_arm64",
 	"darwin/amd64":  "roost-agent_darwin_amd64",
 	"windows/amd64": "roost-agent_windows_amd64.exe",
+	"windows/idle":  "roost-agent_windows_idle.exe",
 }
 
 type Server struct {
@@ -564,7 +565,7 @@ func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAgentIdleDownload(w http.ResponseWriter, r *http.Request) {
-	s.serveDownload(w, r, "roost-agent-idle_windows_amd64.exe", "application/octet-stream")
+	s.serveDownload(w, r, "roost-agent_windows_idle.exe", "application/octet-stream")
 }
 
 func (s *Server) handleBetaAgentDownload(w http.ResponseWriter, r *http.Request) {

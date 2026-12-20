@@ -9,6 +9,8 @@ import (
 
 func canSelfUpdate() bool { return true }
 
+func idleHelperPath(string) (string, bool) { return "", false }
+
 func replaceExecutable(exe, tmp string) error {
 	if err := os.Rename(tmp, exe); err != nil {
 		return err

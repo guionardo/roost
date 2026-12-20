@@ -36,17 +36,17 @@ Unregister-ScheduledTask -TaskName $idleTaskName -Confirm:$false -ErrorAction Si
 Start-Sleep -Seconds 1
 
 $exe = Join-Path $agentDir "roost-agent.exe"
+$prefix = if ($Channel -eq "beta") { "beta/" } else { "" }
 if ($Binary -ne "") {
     if (-not (Test-Path $Binary)) { throw "binary not found: $Binary" }
     Copy-Item $Binary $exe -Force
 } else {
-    $prefix = if ($Channel -eq "beta") { "beta/" } else { "" }
     $url = $Server.TrimEnd('/') + "/download/agent/" + $prefix + "windows/amd64"
     Write-Host "downloading $url"
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
 }
 $idleExe = Join-Path $agentDir "roost-agent-idle.exe"
-$idleUrl = $Server.TrimEnd('/') + "/download/agent-idle/windows/amd64"
+$idleUrl = $Server.TrimEnd('/') + "/download/agent/" + $prefix + "windows/idle"
 Write-Host "downloading $idleUrl"
 Invoke-WebRequest -Uri $idleUrl -OutFile $idleExe -UseBasicParsing
 

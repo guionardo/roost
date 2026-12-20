@@ -98,11 +98,6 @@ func RunIdleHelper(ctx context.Context, dir string) error {
 	if err := windows.ProcessIdToSessionId(uint32(os.Getpid()), &sessionID); err != nil {
 		return fmt.Errorf("resolve session id: %w", err)
 	}
-	exe, _ := os.Executable()
-	var exeStat os.FileInfo
-	if exe != "" {
-		exeStat, _ = os.Stat(exe)
-	}
 
 	write := func() error {
 		idle, err := getLastInputInfo()
@@ -128,11 +123,6 @@ func RunIdleHelper(ctx context.Context, dir string) error {
 		case <-ctx.Done():
 			return nil
 		case <-ticker.C:
-			if exe != "" && exeStat != nil {
-				if st, err := os.Stat(exe); err == nil && (!st.ModTime().Equal(exeStat.ModTime()) || st.Size() != exeStat.Size()) {
-					return errors.New("agent executable changed; exiting for restart")
-				}
-			}
 			if err := write(); err != nil {
 				return err
 			}

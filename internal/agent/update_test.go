@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/guionardo/roost/internal/protocol"
@@ -157,6 +160,23 @@ func TestUpdateAction(t *testing.T) {
 				t.Fatalf("action = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestFileSHA256Matches(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "helper.exe")
+	if err := os.WriteFile(path, []byte("helper-binary"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	sum := sha256.Sum256([]byte("helper-binary"))
+	if !fileSHA256Matches(path, hex.EncodeToString(sum[:])) {
+		t.Fatal("matching sha should be accepted")
+	}
+	if fileSHA256Matches(path, strings.Repeat("0", 64)) {
+		t.Fatal("different sha must be rejected")
+	}
+	if fileSHA256Matches(filepath.Join(t.TempDir(), "missing"), hex.EncodeToString(sum[:])) {
+		t.Fatal("missing file must not match")
 	}
 }
 

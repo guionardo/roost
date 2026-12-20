@@ -205,7 +205,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   installer-generated wrapper loop; the scheduled task restart policy is a
   backup. Pre-v0.0.8 Windows agents need one installer rollout before
   self-update works. Windows also needs the `RoostAgentIdle` at-logon helper
-  task (registered by `install-agent.ps1`) for local console idle detection.
+  task (registered by `install-agent.ps1` once) for local console idle
+  detection; the GUI helper is the signed manifest asset `windows/idle` and is
+  refreshed by agent self-updates automatically.
 - Local agent diagnostics: `roost-agent -status` prints the on-host status file
   (next to the log file, `status.json`) without needing token/network — version,
   server/channel, connection state and last error, idle value/error, and last

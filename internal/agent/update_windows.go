@@ -5,6 +5,7 @@ package agent
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 const windowsRestartExitCode = 1
@@ -16,6 +17,10 @@ func init() {
 }
 
 func canSelfUpdate() bool { return true }
+
+func idleHelperPath(exe string) (string, bool) {
+	return filepath.Join(filepath.Dir(exe), "roost-agent-idle.exe"), true
+}
 
 // replaceExecutable swaps the running binary and exits. The installer configures
 // the scheduled task to restart the agent when it exits non-zero.

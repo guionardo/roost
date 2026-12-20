@@ -30,7 +30,10 @@ metrics** (2 s timeout per sample):
   agent log directory (`idle/session-<id>.json`) every 5 s. The main agent reads
   the active console session's state file and returns unknown if it is missing
   or older than 20 s. Existing Windows agents need `install-agent.ps1` re-run
-  once to install this helper task.
+  once to install this helper task. The helper is also a signed manifest asset
+  (`windows/idle`), so subsequent agent self-updates refresh
+  `roost-agent-idle.exe` automatically without another installer run; the
+  running helper picks up the replacement at the next logon/restart.
 - **Unknown**: any error, unsupported backend, timeout, missing session, or
   negative value leaves `IdleSeconds = -1` and the agent keeps reporting metrics.
 - **Threshold and display**: dashboard derives `active` (idle < 300 s),

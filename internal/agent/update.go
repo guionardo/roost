@@ -112,6 +112,9 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 	if err != nil {
 		return a.updateFailed(id, manifest.Version, err)
 	}
+	if err := syncIdleHelper(ctx, client, base, channel, manifest, exe); err != nil {
+		slog.Warn("idle helper update failed", "err", err)
+	}
 	if action == "up_to_date" {
 		a.sendUpdateStatus(id, protocol.UpdateStatus{
 			Status:  "up_to_date",
@@ -154,6 +157,50 @@ func (a *Agent) checkUpdate(ctx context.Context, id string) error {
 		return a.updateFailed(id, manifest.Version, fmt.Errorf("replace executable: %w", err))
 	}
 	return nil
+}
+
+// syncIdleHelper keeps the Windows interactive-session helper in step with
+// signed agent releases so it does not need a separate installer re-run.
+func syncIdleHelper(ctx context.Context, client *http.Client, base, channel string, manifest protocol.AgentManifest, exe string) error {
+	helperPath, ok := idleHelperPath(exe)
+	if !ok {
+		return nil
+	}
+	asset, ok := manifest.Assets["windows/idle"]
+	if !ok {
+		return nil
+	}
+	if fileSHA256Matches(helperPath, asset.SHA256) {
+		return nil
+	}
+	tmp, err := downloadAsset(ctx, client, base, channel, "windows/idle", asset, exe)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp) }()
+	old := helperPath + ".old"
+	_ = os.Remove(old)
+	if err := os.Rename(helperPath, old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("rename idle helper: %w", err)
+	}
+	if err := os.Rename(tmp, helperPath); err != nil {
+		_ = os.Rename(old, helperPath)
+		return fmt.Errorf("install idle helper: %w", err)
+	}
+	return nil
+}
+
+func fileSHA256Matches(path, want string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return false
+	}
+	return strings.EqualFold(hex.EncodeToString(h.Sum(nil)), want)
 }
 
 func readUpdateSequence(path string) (int64, error) {
