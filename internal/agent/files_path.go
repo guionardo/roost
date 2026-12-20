@@ -56,7 +56,11 @@ func NormalizeTransferRoots(roots []string) []string {
 }
 
 func (m *fileManager) resolveRoot(requested string) (*os.Root, string, string, error) {
-	if m == nil || len(m.roots) == 0 {
+	if m == nil {
+		return nil, "", "", fmt.Errorf("%w: no transfer roots configured", errOutsideRoots)
+	}
+	roots := m.effectiveRoots()
+	if len(roots) == 0 {
 		return nil, "", "", fmt.Errorf("%w: no transfer roots configured", errOutsideRoots)
 	}
 	if requested == "" || strings.ContainsRune(requested, 0) || !filepath.IsAbs(requested) {
@@ -66,7 +70,7 @@ func (m *fileManager) resolveRoot(requested string) (*os.Root, string, string, e
 	bestIdx := -1
 	bestRel := ""
 	bestLen := -1
-	for i, root := range m.roots {
+	for i, root := range roots {
 		rel, err := filepath.Rel(root, clean)
 		if err != nil || filepath.IsAbs(rel) {
 			continue
@@ -81,7 +85,7 @@ func (m *fileManager) resolveRoot(requested string) (*os.Root, string, string, e
 	if bestIdx < 0 {
 		return nil, "", "", fmt.Errorf("%w: %s", errOutsideRoots, requested)
 	}
-	rootPath := m.roots[bestIdx]
+	rootPath := roots[bestIdx]
 	root, err := os.OpenRoot(rootPath)
 	if err != nil {
 		return nil, "", "", err

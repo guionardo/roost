@@ -22,16 +22,58 @@ server and agent SHA-256 verification.
    ```
    If no roots are configured, file operations return `outside_roots`; the
    feature stays inert even if a machine is allowed.
-2. **Allow per machine**: on the machine detail page use **Allow file transfer**
-   (or `PATCH /api/machines/{id}` with `{"file_transfer_allowed":true}`). The
-   flag is persisted in `control.json` and defaults **off** for new and existing
-   machines. Only `operator`/`admin` can toggle or use files; `viewer` is
-   read-only (403). Disabling cancels active transfers for that machine.
-3. Ensure the machine is online.
+2. **Editable roots (no direct machine access needed):** effective roots are
+   the fixed bootstrap roots from `-transfer-root`/`ROOST_TRANSFER_ROOTS` plus
+   editable roots persisted in a JSON file on the agent (default
+   `transfer-roots.json` next to the agent log/status, e.g.
+   `~/.local/state/roost-agent/transfer-roots.json` on Linux,
+   `~/Library/Logs/Roost/transfer-roots.json` on macOS,
+   `C:\ProgramData\Roost\logs\transfer-roots.json` on Windows; override with
+   `-transfer-roots-file` / `ROOST_TRANSFER_ROOTS_FILE`). The running agent
+   picks up file changes live on the next operation (no restart needed).
+   - **Dashboard/API:** on the machine page click **Configure transfer roots**
+     (available while file transfer is disabled, as long as the machine is
+     online), edit one absolute directory per line, and save. Or use
+     `GET /api/machines/{id}/files/roots` and `PUT` with
+     `{"roots":["/srv/data", ...]}`. The files modal also exposes the same
+     roots editor. Both require `operator`/`admin` and do not require
+     `file_transfer_allowed` to be on.
+   - **Agent CLI** (can be run via Roost terminal, automation, or any remote
+     execution channel):
+     ```bash
+     roost-agent transfer-roots list
+     roost-agent transfer-roots add /srv/data
+     roost-agent transfer-roots remove /srv/data
+     roost-agent transfer-roots clear
+     # explicit file/log path if HOME/state differs from the service:
+     roost-agent transfer-roots -roots-file /path/transfer-roots.json -log-file /path/agent.log list
+     ```
+     `add` requires an existing absolute directory; writes are atomic mode
+     0600 and deduplicated; bootstrap flags/env roots remain read-only and are
+     shown separately in the UI/API result (`persisted`, `static`, `effective`).
+   - The **new machine token dialog** includes an instruction reminding you to
+     configure transfer roots and click **Allow file transfer** after the agent
+     connects.
+   - **Security:** remotely adding a root grants file access inside that
+     directory using the agent account; only operators/admins can change roots,
+     and changes are logged as metadata (`file transfer roots changed`).
+3. **Allow per machine:** on the machine detail page click **Allow file
+   transfer** (or `PATCH /api/machines/{id}` with
+   `{"file_transfer_allowed":true}`). The flag is persisted in `control.json`
+   and defaults **off** for new and existing machines. Only
+   `operator`/`admin` can toggle or use files; `viewer` is read-only (403).
+   Disabling cancels active transfers for that machine.
+4. Ensure the machine is online.
 
 ## Dashboard workflow
 
-On the machine detail page, **Browse files** opens the Files modal:
+On the machine detail page, when file transfer is disabled and the machine is
+online, **Configure transfer roots** opens the Files modal with the roots
+editor (editable roots one absolute directory per line; bootstrap flags/env
+roots are listed read-only). After roots are saved, click **Allow file
+transfer**; the action becomes **Browse files**.
+
+**Browse files** opens the Files modal:
 
 - Roots view lists configured roots; click one to enter it. Directory view
   shows Name, Size, Modified and Download actions; directories open on click,
@@ -58,8 +100,14 @@ configured roots.
 | `GET` | `/api/machines/{id}/files/stat?path=<abs path>` | Stat file/dir |
 | `GET` | `/api/machines/{id}/files/download?path=<abs file>` | Stream file with `Content-Length`, `Content-Disposition`, `X-Roost-SHA256` |
 | `PUT` | `/api/machines/{id}/files/upload?dir=<abs dir>&name=<name>&overwrite=false` | Stream raw body into file |
+| `GET` | `/api/machines/{id}/files/roots` | Read `persisted`/`static`/`effective` roots and `max_bytes` |
+| `PUT` | `/api/machines/{id}/files/roots` | Replace editable persisted roots: `{"roots":[...]}` |
 
-Upload `overwrite` accepts `true`/`1` or `false`/`0` (default false). Example:
+Upload `overwrite` accepts `true`/`1` or `false`/`0` (default false). The roots
+endpoints only need an online machine and an operator/admin session; the
+browse/upload/download endpoints also need **Allow file transfer** enabled.
+Root changes should use absolute existing directories on the target host.
+Example:
 
 ```bash
 curl -fsS -b cookies.txt \
@@ -132,9 +180,10 @@ offline 503.
 
 ## Troubleshooting
 
-- `outside_roots` / "no transfer roots configured": pass at least one valid
-  `-transfer-root` or `ROOST_TRANSFER_ROOTS`, and ensure the requested path is
-  under it.
+- `outside_roots` / "no transfer roots configured": configure at least one
+  valid root via `-transfer-root`/`ROOST_TRANSFER_ROOTS`, **Configure transfer
+  roots** on the machine page, or `roost-agent transfer-roots add <abs dir>`;
+  ensure the requested path is under an effective root.
 - `permission`: the agent user cannot read/write the root/path; adjust agent
   user permissions or choose an accessible root.
 - `exists`: upload destination exists and overwrite was not checked; enable

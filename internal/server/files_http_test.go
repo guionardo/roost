@@ -100,6 +100,63 @@ func waitHTTPResult(t *testing.T, ch <-chan httpResult, wait time.Duration) http
 	}
 }
 
+func TestFileRootsHTTP(t *testing.T) {
+	env := newFileHTTPEnv(t)
+	if _, err := env.srv.Store.SetFileTransferAllowed(env.id, false); err != nil {
+		t.Fatal(err)
+	}
+	ch := doHTTPAsync(fileHTTPReq(t, env, http.MethodGet, "/api/machines/"+env.id+"/files/roots", nil, env.operator, 0))
+	reqEnv := readWSEnv(t, env.agent, protocol.TypeFileRootsGet, 2*time.Second)
+	writeWSEnv(t, env.agent, protocol.TypeFileRootsResult, reqEnv.ID, protocol.FileRootsResult{
+		Persisted: []string{"/data"}, Static: []string{"/static"}, Effective: []string{"/static", "/data"}, MaxBytes: 100,
+	})
+	res := waitHTTPResult(t, ch, 3*time.Second)
+	if res.err != nil || res.resp.StatusCode != http.StatusOK {
+		t.Fatalf("roots get = %v err=%v body=%s", res.resp, res.err, res.body)
+	}
+	var roots protocol.FileRootsResult
+	if err := json.Unmarshal(res.body, &roots); err != nil || len(roots.Persisted) != 1 || roots.Persisted[0] != "/data" {
+		t.Fatalf("roots get body = %s err=%v", res.body, err)
+	}
+
+	put := fileHTTPReq(t, env, http.MethodPut, "/api/machines/"+env.id+"/files/roots", strings.NewReader(`{"roots":["/data","/backup"]}`), env.operator, -1)
+	ch = doHTTPAsync(put)
+	setEnv := readWSEnv(t, env.agent, protocol.TypeFileRootsSet, 2*time.Second)
+	var req protocol.FileRootsSetRequest
+	if err := protocol.Into(setEnv, &req); err != nil || len(req.Roots) != 2 || req.Roots[1] != "/backup" {
+		t.Fatalf("roots set request = %+v err=%v", req, err)
+	}
+	writeWSEnv(t, env.agent, protocol.TypeFileRootsResult, setEnv.ID, protocol.FileRootsResult{
+		Persisted: []string{"/data", "/backup"}, Static: []string{"/static"}, Effective: []string{"/static", "/data", "/backup"}, MaxBytes: 100,
+	})
+	res = waitHTTPResult(t, ch, 3*time.Second)
+	if res.err != nil || res.resp.StatusCode != http.StatusOK || !strings.Contains(string(res.body), "/backup") {
+		t.Fatalf("roots set = %v err=%v body=%s", res.resp, res.err, res.body)
+	}
+
+	bad := fileHTTPReq(t, env, http.MethodPut, "/api/machines/"+env.id+"/files/roots", strings.NewReader("not-json"), env.operator, -1)
+	res = waitHTTPResult(t, doHTTPAsync(bad), 3*time.Second)
+	if res.err != nil || res.resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("invalid roots JSON = %v err=%v body=%s", res.resp, res.err, res.body)
+	}
+
+	errCh := doHTTPAsync(fileHTTPReq(t, env, http.MethodPut, "/api/machines/"+env.id+"/files/roots", strings.NewReader(`{"roots":["relative"]}`), env.operator, -1))
+	errReq := readWSEnv(t, env.agent, protocol.TypeFileRootsSet, 2*time.Second)
+	writeWSEnv(t, env.agent, protocol.TypeFileRootsResult, errReq.ID, protocol.FileRootsResult{Code: protocol.FileErrInvalid, Error: "bad root"})
+	res = waitHTTPResult(t, errCh, 3*time.Second)
+	if res.err != nil || res.resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(res.body), "bad root") {
+		t.Fatalf("agent roots error = %v err=%v body=%s", res.resp, res.err, res.body)
+	}
+
+	offline := newFileHTTPEnv(t)
+	_ = offline.agent.Close()
+	waitHub(t, func() bool { return !offline.srv.Hub.IsOnline(offline.id) })
+	res = waitHTTPResult(t, doHTTPAsync(fileHTTPReq(t, offline, http.MethodGet, "/api/machines/"+offline.id+"/files/roots", nil, offline.operator, 0)), 3*time.Second)
+	if res.err != nil || res.resp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("offline roots = %v err=%v body=%s", res.resp, res.err, res.body)
+	}
+}
+
 func TestFileHTTPListAndStat(t *testing.T) {
 	env := newFileHTTPEnv(t)
 

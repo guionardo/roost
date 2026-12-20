@@ -44,6 +44,9 @@ const (
 	TypeFileDone          = "file_done"
 	TypeFileError         = "file_error"
 	TypeFileCancel        = "file_cancel"
+	TypeFileRootsGet      = "file_roots_get"
+	TypeFileRootsSet      = "file_roots_set"
+	TypeFileRootsResult   = "file_roots_result"
 )
 
 const (
@@ -332,6 +335,19 @@ type FileError struct {
 
 type FileCancel struct {
 	ID string `json:"id"`
+}
+
+type FileRootsSetRequest struct {
+	Roots []string `json:"roots"`
+}
+
+type FileRootsResult struct {
+	Persisted []string `json:"persisted,omitempty"`
+	Static    []string `json:"static,omitempty"`
+	Effective []string `json:"effective,omitempty"`
+	MaxBytes  int64    `json:"max_bytes,omitempty"`
+	Code      string   `json:"code,omitempty"`
+	Error     string   `json:"error,omitempty"`
 }
 
 type TermResize struct {

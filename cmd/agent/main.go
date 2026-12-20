@@ -18,6 +18,9 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "transfer-roots" {
+		os.Exit(agent.RunTransferRootsCLI(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	server := flag.String("server", cmp.Or(os.Getenv("ROOST_SERVER"), "http://127.0.0.1:8080"), "server base URL or agent WebSocket URL")
 	token := flag.String("token", os.Getenv("ROOST_TOKEN"), "machine token (or ROOST_TOKEN)")
 	heartbeat := flag.Duration("heartbeat", 10*time.Second, "heartbeat interval")
@@ -40,6 +43,7 @@ func main() {
 		return nil
 	})
 	transferMaxBytes := flag.String("transfer-max-bytes", cmp.Or(os.Getenv("ROOST_TRANSFER_MAX_BYTES"), "104857600"), "maximum file transfer size in bytes (or ROOST_TRANSFER_MAX_BYTES)")
+	transferRootsFile := flag.String("transfer-roots-file", os.Getenv("ROOST_TRANSFER_ROOTS_FILE"), "editable transfer roots JSON file (or ROOST_TRANSFER_ROOTS_FILE)")
 	logFile := flag.String("log-file", os.Getenv("ROOST_LOG_FILE"), "agent log file (default is per-OS)")
 	logMaxSize := flag.Int64("log-max-size", 2<<20, "maximum log file size in bytes")
 	logBackups := flag.Int("log-backups", 3, "number of rotated log files to keep")
@@ -113,22 +117,23 @@ func main() {
 	}
 
 	cfg := agent.Config{
-		ServerURL:        endpoint,
-		Token:            *token,
-		Heartbeat:        *heartbeat,
-		Metrics:          *metrics,
-		Version:          version,
-		DisableUpdate:    *noUpdate,
-		UpdateChannel:    channel,
-		LogFile:          selectedLog,
-		LogMaxSize:       *logMaxSize,
-		LogBackups:       *logBackups,
-		StatusFile:       selectedStatus,
-		IdleDir:          selectedIdleDir,
-		SmartctlPath:     *smartctl,
-		SmartInterval:    smartEvery,
-		TransferRoots:    transferRoots,
-		TransferMaxBytes: transferMax,
+		ServerURL:         endpoint,
+		Token:             *token,
+		Heartbeat:         *heartbeat,
+		Metrics:           *metrics,
+		Version:           version,
+		DisableUpdate:     *noUpdate,
+		UpdateChannel:     channel,
+		LogFile:           selectedLog,
+		LogMaxSize:        *logMaxSize,
+		LogBackups:        *logBackups,
+		StatusFile:        selectedStatus,
+		IdleDir:           selectedIdleDir,
+		SmartctlPath:      *smartctl,
+		SmartInterval:     smartEvery,
+		TransferRoots:     transferRoots,
+		TransferMaxBytes:  transferMax,
+		TransferRootsFile: cmp.Or(*transferRootsFile, agent.DefaultTransferRootsPath(selectedLog)),
 	}
 	if cleanup, err := agent.SetupLogging(cfg); err != nil {
 		slog.Warn("file logging disabled", "err", err)

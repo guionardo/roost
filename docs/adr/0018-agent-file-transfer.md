@@ -21,11 +21,22 @@ low-spec server (ADR-0008) and never stages user file content on server disk
   or admin via `PATCH /api/machines/{id}` (same endpoint as `terminal_allowed`).
   All file endpoints require operator/admin, an allowed machine and an online
   agent; viewers receive 403, disabled machines 403, offline 503.
-- **Explicit roots only:** agents expose no directories by default. Roots are
-  repeated `-transfer-root` flags and/or `ROOST_TRANSFER_ROOTS` (path-list
-  separator), cleaned absolute directories; empty roots means transfers fail
-  with `outside_roots`. `-transfer-max-bytes` / `ROOST_TRANSFER_MAX_BYTES`
-  defaults to **100 MiB** (`100 << 20`) and must be positive (invalid exits 2).
+- **Explicit roots only:** agents expose no directories by default. Effective
+  roots are the union of bootstrap roots from repeated `-transfer-root` flags
+  and/or `ROOST_TRANSFER_ROOTS` (path-list separator, cleaned absolute
+  directories) **plus** editable persisted roots in a 0600 JSON file next to
+  the agent log/status (`transfer-roots.json`, overridable with
+  `-transfer-roots-file`/`ROOST_TRANSFER_ROOTS_FILE`). The file is edited by
+  the agent CLI (`roost-agent transfer-roots list|add|remove|clear`) or remotely
+  via operator/admin `GET`/`PUT /api/machines/{id}/files/roots` and the
+  dashboard roots editor (available while file transfer is disabled; the agent
+  reloads the file live on the next operation). CLI/remote sets validate
+  absolute existing directories (max 32) and write atomically; bootstrap
+  flags/env remain read-only. Empty roots means transfers fail with
+  `outside_roots`. `-transfer-max-bytes` / `ROOST_TRANSFER_MAX_BYTES` defaults
+  to **100 MiB** (`100 << 20`) and must be positive (invalid exits 2). Root
+  changes are metadata-audited and can expose any directory readable/writable
+  by the agent user, so they require operator/admin.
 - **Rooted operations via Go `os.Root`:** every list/stat/upload/download
   operation resolves the requested absolute path against the configured roots
   and uses `os.Root` handles, rejecting paths outside roots, `..`, and symlink

@@ -19,22 +19,23 @@ import (
 )
 
 type Config struct {
-	ServerURL        string
-	Token            string
-	Heartbeat        time.Duration
-	Metrics          time.Duration
-	Version          string
-	DisableUpdate    bool
-	UpdateChannel    string
-	LogFile          string
-	LogMaxSize       int64
-	LogBackups       int
-	StatusFile       string
-	IdleDir          string
-	SmartctlPath     string
-	SmartInterval    time.Duration
-	TransferRoots    []string
-	TransferMaxBytes int64
+	ServerURL         string
+	Token             string
+	Heartbeat         time.Duration
+	Metrics           time.Duration
+	Version           string
+	DisableUpdate     bool
+	UpdateChannel     string
+	LogFile           string
+	LogMaxSize        int64
+	LogBackups        int
+	StatusFile        string
+	IdleDir           string
+	SmartctlPath      string
+	SmartInterval     time.Duration
+	TransferRoots     []string
+	TransferMaxBytes  int64
+	TransferRootsFile string
 }
 
 type Agent struct {
@@ -146,6 +147,10 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 	terms := newTermManager(write)
 	defer terms.CloseAll()
 	files := newFileManager(a.cfg.TransferRoots, a.cfg.TransferMaxBytes, write)
+	files.rootsPath = a.cfg.TransferRootsFile
+	if files.rootsPath == "" {
+		files.rootsPath = DefaultTransferRootsPath(a.cfg.LogFile)
+	}
 	defer files.CloseAll()
 
 	reg := a.register()
@@ -223,6 +228,8 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 				files.StartUpload(env)
 			case protocol.TypeFileUploadChunk, protocol.TypeFileUploadDone, protocol.TypeFileCommit, protocol.TypeFileAck, protocol.TypeFileCancel:
 				files.Dispatch(env)
+			case protocol.TypeFileRootsGet, protocol.TypeFileRootsSet:
+				go files.HandleRoots(env)
 			}
 		}
 	}()

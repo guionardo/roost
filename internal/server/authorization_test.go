@@ -94,6 +94,8 @@ func TestRouteAuthorizationMatrix(t *testing.T) {
 		{name: "file stat", method: http.MethodGet, path: "/api/machines/{id}/files/stat?path=x"},
 		{name: "file download", method: http.MethodGet, path: "/api/machines/{id}/files/download?path=x"},
 		{name: "file upload", method: http.MethodPut, path: "/api/machines/{id}/files/upload?dir=x&name=a", body: `hello`},
+		{name: "file roots get", method: http.MethodGet, path: "/api/machines/{id}/files/roots"},
+		{name: "file roots set", method: http.MethodPut, path: "/api/machines/{id}/files/roots", body: `{"roots":["/x"]}`},
 	}
 
 	for _, route := range routes {

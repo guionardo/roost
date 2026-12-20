@@ -250,7 +250,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   defaults; `-transfer-max-bytes` default 100 MiB), list/stat/download/upload
   with 64 KiB seq/ack chunks, temp+SHA-256 commit (`os.Root.Link` no-clobber or
   explicit `Rename` overwrite), 1/machine + 4 global caps, metadata-only audit,
-  maintenance/disable/JWT/agent-reset cancellation, dashboard file browser and
+  maintenance/disable/JWT/agent-reset cancellation, remote/CLI editable roots
+  (`roost-agent transfer-roots`, `/api/machines/{id}/files/roots`, Files roots
+  editor) with new-machine setup instruction, dashboard file browser and
   pure-JS checksum verification (ADR-0018)
 - [x] User idle time detection: active/inactive/unknown in dashboard, 5 min
   threshold, idle module (Linux/macOS) + interactive-session GUI helper

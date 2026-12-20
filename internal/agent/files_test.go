@@ -496,6 +496,168 @@ func TestFileListStatHandlersAndDispatch(t *testing.T) {
 	mgr.CloseAll()
 }
 
+func TestTransferRootsFileAndCLI(t *testing.T) {
+	base := t.TempDir()
+	logFile := filepath.Join(base, "agent.log")
+	rootsFile := DefaultTransferRootsPath(logFile)
+	if rootsFile != filepath.Join(base, "transfer-roots.json") {
+		t.Fatalf("default roots path = %q", rootsFile)
+	}
+	r1, r2 := filepath.Join(base, "r1"), filepath.Join(base, "r2")
+	for _, d := range []string{r1, r2} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run := func(args ...string) (int, string, string) {
+		var out, errBuf bytes.Buffer
+		full := append([]string{"-log-file", logFile}, args...)
+		code := RunTransferRootsCLI(full, &out, &errBuf)
+		return code, out.String(), errBuf.String()
+	}
+	code, out, _ := run("list")
+	if code != 0 || !strings.Contains(out, "(none)") {
+		t.Fatalf("empty list code=%d out=%q", code, out)
+	}
+	if code, out, errOut := run("add", r1); code != 0 || !strings.Contains(out, r1) {
+		t.Fatalf("add r1 code=%d out=%q err=%q", code, out, errOut)
+	}
+	info, err := os.Stat(rootsFile)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("roots file stat = %v err=%v", info, err)
+	}
+	if code, _, _ := run("add", r1); code != 0 {
+		t.Fatalf("duplicate add code = %d", code)
+	}
+	if roots, err := LoadTransferRootsFile(rootsFile); err != nil || len(roots) != 1 || roots[0] != r1 {
+		t.Fatalf("roots after duplicate add = %v err=%v", roots, err)
+	}
+	if code, _, _ := run("add", r2); code != 0 {
+		t.Fatal("add r2 failed")
+	}
+	code, out, _ = run("list")
+	if code != 0 || !strings.Contains(out, r1) || !strings.Contains(out, r2) {
+		t.Fatalf("list = code %d out %q", code, out)
+	}
+	if code, _, _ := run("remove", r1); code != 0 {
+		t.Fatal("remove r1 failed")
+	}
+	code, out, _ = run("list")
+	if code != 0 || strings.Contains(out, r1) || !strings.Contains(out, r2) {
+		t.Fatalf("list after remove = %q", out)
+	}
+	if code, _, _ := run("add", "relative/path"); code == 0 {
+		t.Fatal("relative root should fail")
+	}
+	if code, _, _ := run("add", filepath.Join(base, "missing")); code == 0 {
+		t.Fatal("missing root should fail")
+	}
+	fileRoot := filepath.Join(base, "not-a-dir")
+	if err := os.WriteFile(fileRoot, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, _ := run("add", fileRoot); code == 0 {
+		t.Fatal("file root should fail")
+	}
+	if code, _, _ := run("clear"); code != 0 {
+		t.Fatal("clear failed")
+	}
+	code, out, _ = run("list")
+	if code != 0 || !strings.Contains(out, "(none)") {
+		t.Fatalf("list after clear = %q", out)
+	}
+
+	// CLI-written roots are picked up live by an existing manager.
+	manager := newFileManager([]string{base}, 100, newFrameRecorder().write)
+	manager.rootsPath = rootsFile
+	if code, _, _ := run("add", r1); code != 0 {
+		t.Fatal("add r1 failed")
+	}
+	effective := manager.effectiveRoots()
+	if len(effective) != 2 || effective[0] != base || effective[1] != r1 {
+		t.Fatalf("effective roots = %v", effective)
+	}
+	manager.CloseAll()
+}
+
+func TestFileRootsRemoteGetSet(t *testing.T) {
+	base := t.TempDir()
+	staticRoot := filepath.Join(base, "static")
+	managed1 := filepath.Join(base, "managed1")
+	managed2 := filepath.Join(base, "managed2")
+	for _, d := range []string{staticRoot, managed1, managed2} {
+		if err := os.Mkdir(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rootsPath := filepath.Join(base, "transfer-roots.json")
+	rec := newFrameRecorder()
+	mgr := newFileManager([]string{staticRoot}, 1000, rec.write)
+	mgr.rootsPath = rootsPath
+	defer mgr.CloseAll()
+
+	mgr.HandleRoots(makeEnvelope(t, protocol.TypeFileRootsGet, "roots-get", struct{}{}))
+	res := decodeFrame[protocol.FileRootsResult](t, rec.next(t, protocol.TypeFileRootsResult))
+	if len(res.Static) != 1 || res.Static[0] != staticRoot || len(res.Persisted) != 0 || len(res.Effective) != 1 || res.MaxBytes != 1000 {
+		t.Fatalf("initial roots = %+v", res)
+	}
+
+	mgr.HandleRoots(makeEnvelope(t, protocol.TypeFileRootsSet, "roots-set", protocol.FileRootsSetRequest{Roots: []string{managed1, managed1}}))
+	res = decodeFrame[protocol.FileRootsResult](t, rec.next(t, protocol.TypeFileRootsResult))
+	if res.Code != "" || len(res.Persisted) != 1 || res.Persisted[0] != managed1 || len(res.Effective) != 2 || res.Effective[1] != managed1 {
+		t.Fatalf("set roots = %+v", res)
+	}
+	if roots, err := LoadTransferRootsFile(rootsPath); err != nil || len(roots) != 1 || roots[0] != managed1 {
+		t.Fatalf("persisted roots = %v err=%v", roots, err)
+	}
+
+	// A fresh manager with no static roots sees persisted roots on list.
+	rec2 := newFrameRecorder()
+	mgr2 := newFileManager(nil, 1000, rec2.write)
+	mgr2.rootsPath = rootsPath
+	defer mgr2.CloseAll()
+	mgr2.HandleList(makeEnvelope(t, protocol.TypeFileList, "list", protocol.FileListRequest{}))
+	list := decodeFrame[protocol.FileListResult](t, rec2.next(t, protocol.TypeFileListResult))
+	if len(list.Roots) != 1 || list.Roots[0] != managed1 {
+		t.Fatalf("persisted list roots = %+v", list)
+	}
+
+	for _, tc := range []struct {
+		roots []string
+		code  string
+	}{
+		{[]string{"relative"}, protocol.FileErrInvalid},
+		{[]string{filepath.Join(base, "missing")}, protocol.FileErrNotFound},
+		{[]string{staticRoot}, ""},
+	} {
+		mgr.HandleRoots(makeEnvelope(t, protocol.TypeFileRootsSet, "roots-check", protocol.FileRootsSetRequest{Roots: tc.roots}))
+		r := decodeFrame[protocol.FileRootsResult](t, rec.next(t, protocol.TypeFileRootsResult))
+		if tc.code != "" {
+			if r.Code != tc.code {
+				t.Fatalf("roots %v code = %q, want %q", tc.roots, r.Code, tc.code)
+			}
+			if roots, _ := LoadTransferRootsFile(rootsPath); len(roots) != 1 || roots[0] != managed1 {
+				t.Fatalf("invalid set changed persisted roots: %v", roots)
+			}
+		} else if r.Code != "" || len(r.Persisted) != 1 || r.Persisted[0] != staticRoot {
+			t.Fatalf("valid set result = %+v", r)
+		}
+	}
+
+	mgr.HandleRoots(makeEnvelope(t, protocol.TypeFileRootsSet, "roots-clear", protocol.FileRootsSetRequest{Roots: []string{}}))
+	res = decodeFrame[protocol.FileRootsResult](t, rec.next(t, protocol.TypeFileRootsResult))
+	if res.Code != "" || len(res.Persisted) != 0 || len(res.Effective) != 1 || res.Effective[0] != staticRoot {
+		t.Fatalf("clear roots = %+v", res)
+	}
+
+	badEnv := protocol.Envelope{Type: protocol.TypeFileRootsSet, ID: "bad", Data: []byte("not-json")}
+	mgr.HandleRoots(badEnv)
+	bad := decodeFrame[protocol.FileRootsResult](t, rec.next(t, protocol.TypeFileRootsResult))
+	if bad.Code != protocol.FileErrInvalid {
+		t.Fatalf("invalid JSON roots code = %q", bad.Code)
+	}
+}
+
 func TestFileManagerLogsMetadataOnly(t *testing.T) {
 	old := slog.Default()
 	var buf bytes.Buffer

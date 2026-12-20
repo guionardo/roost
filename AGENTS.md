@@ -200,8 +200,11 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   terminate sessions (including detached non-admin sessions).
 - File transfer is opt-in per machine (`file_transfer_allowed`, default off,
   operator/admin only) and only serves configured agent roots
-  (`-transfer-root`/`ROOST_TRANSFER_ROOTS`, no defaults; `-transfer-max-bytes`
-  default 100 MiB). 64 KiB raw chunks stream through the agent WebSocket with
+  (`-transfer-root`/`ROOST_TRANSFER_ROOTS` bootstrap roots plus editable
+  `transfer-roots.json` roots changed via `roost-agent transfer-roots
+  list|add|remove|clear` or remote `GET`/`PUT /api/machines/{id}/files/roots`
+  and the Files roots editor, live-reloaded on next operation; no defaults;
+  `-transfer-max-bytes` default 100 MiB). 64 KiB raw chunks stream through the agent WebSocket with
   seq/ack flow control, bounded channels, one active transfer per machine and
   four server-wide; server stages nothing on disk. All paths go through
   `os.Root` (reject outside roots/`..`/symlink escapes); uploads write 0600
@@ -324,6 +327,7 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   gauges; ADR-0021); agent file transfer is opt-in per machine over configured
   `os.Root` roots with 64 KiB seq/ack chunks, temp+checksum commit, atomic
   no-clobber link or explicit overwrite, 1/machine + 4 global caps, lifecycle
-  cancellation and pure-JS download checksum verification (ADR-0018).
+  cancellation, remote/CLI editable roots and new-machine setup instruction,
+  and pure-JS download checksum verification (ADR-0018).
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.

@@ -122,6 +122,8 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/machines/{id}/files/stat", operate(http.HandlerFunc(s.handleFileStat)))
 	s.mux.Handle("GET /api/machines/{id}/files/download", operate(http.HandlerFunc(s.handleFileDownload)))
 	s.mux.Handle("PUT /api/machines/{id}/files/upload", operate(http.HandlerFunc(s.handleFileUpload)))
+	s.mux.Handle("GET /api/machines/{id}/files/roots", operate(http.HandlerFunc(s.handleFileRootsGet)))
+	s.mux.Handle("PUT /api/machines/{id}/files/roots", operate(http.HandlerFunc(s.handleFileRootsSet)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
 	static, err := fs.Sub(web.FS, "static")
@@ -938,7 +940,7 @@ func (s *Server) agentReader(ac *agentConn) {
 			if protocol.Into(env, &te) == nil {
 				s.Hub.deliverTermExit(env.ID, te)
 			}
-		case protocol.TypeFileListResult, protocol.TypeFileStatResult, protocol.TypeFileDownloadMeta, protocol.TypeFileDownloadChunk, protocol.TypeFileAck, protocol.TypeFileUploadStaged, protocol.TypeFileDone, protocol.TypeFileError:
+		case protocol.TypeFileListResult, protocol.TypeFileStatResult, protocol.TypeFileDownloadMeta, protocol.TypeFileDownloadChunk, protocol.TypeFileAck, protocol.TypeFileUploadStaged, protocol.TypeFileDone, protocol.TypeFileError, protocol.TypeFileRootsResult:
 			s.Hub.deliverFileEnvelope(env)
 		}
 	}

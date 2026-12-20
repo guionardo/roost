@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -205,6 +206,62 @@ func decodeFileError(env protocol.Envelope) (protocol.FileError, bool) {
 		return protocol.FileError{}, false
 	}
 	return fe, true
+}
+
+func (s *Server) fileRootsMachine(w http.ResponseWriter, r *http.Request) (Machine, bool) {
+	id := r.PathValue("id")
+	m, ok := s.Store.Machine(id)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return Machine{}, false
+	}
+	if !s.Hub.IsOnline(id) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "machine offline"})
+		return Machine{}, false
+	}
+	return m, true
+}
+
+func (s *Server) handleFileRootsGet(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.fileRootsMachine(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.Hub.RequestFileRoots(r.Context(), m.ID, fileRequestTTL)
+	if err != nil {
+		writeFileHubError(w, err)
+		return
+	}
+	if res.Code != "" || res.Error != "" {
+		writeFileError(w, res.Code, res.Error)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+func (s *Server) handleFileRootsSet(w http.ResponseWriter, r *http.Request) {
+	m, ok := s.fileRootsMachine(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		Roots []string `json:"roots"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
+		writeFileError(w, protocol.FileErrInvalid, "invalid roots request")
+		return
+	}
+	res, err := s.Hub.SetFileRoots(r.Context(), m.ID, req.Roots, fileRequestTTL)
+	if err != nil {
+		writeFileHubError(w, err)
+		return
+	}
+	if res.Code != "" || res.Error != "" {
+		writeFileError(w, res.Code, res.Error)
+		return
+	}
+	slog.Info("file transfer roots changed", "machine", m.ID, "user", usernameFrom(r.Context()), "roots", res.Persisted)
+	writeJSON(w, http.StatusOK, res)
 }
 
 func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {

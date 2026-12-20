@@ -67,6 +67,12 @@ const api = {
   fileList: (id, path = "") =>
     request("/api/machines/" + encodeURIComponent(id) + "/files" + (path ? "?path=" + encodeURIComponent(path) : "")),
   fileStat: (id, path) => request("/api/machines/" + encodeURIComponent(id) + "/files/stat?path=" + encodeURIComponent(path)),
+  fileRoots: (id) => request("/api/machines/" + encodeURIComponent(id) + "/files/roots"),
+  setFileRoots: (id, roots) =>
+    request("/api/machines/" + encodeURIComponent(id) + "/files/roots", {
+      method: "PUT",
+      body: JSON.stringify({ roots }),
+    }),
   closeTerminalSession: (id, token) =>
     request("/api/machines/" + encodeURIComponent(id) + "/terminal/close", {
       method: "POST",
@@ -1059,6 +1065,16 @@ function showToken(name, token) {
         commandBlock("Linux (sudo)", shell),
         commandBlock("macOS", mac),
         commandBlock("Windows PowerShell (admin)", win),
+        h(
+          "div",
+          { class: "notice" },
+          h("p", {}, "File transfer is disabled by default."),
+          h(
+            "p",
+            { class: "muted" },
+            "After the agent connects, open this machine and click Configure transfer roots (or run `roost-agent transfer-roots add /path` on the host via a terminal), then click Allow file transfer. No direct machine access is required for the dashboard setup.",
+          ),
+        ),
       ),
     ),
   );
@@ -1592,7 +1608,7 @@ function closeFilesModal() {
   state.modal.remove();
 }
 
-function openFilesModal(machineId) {
+function openFilesModal(machineId, browseAllowed = true) {
   closeFilesModal();
   const modal = h(
     "div",
@@ -1638,12 +1654,42 @@ function openFilesModal(machineId) {
   const progressBar = h("div", { class: "progress-bar" });
   const progress = h("div", { class: "progress", hidden: true }, progressBar);
   const cancelOpBtn = h("button", { class: "ghost warning", onClick: () => cancelOperation() }, "Cancel");
+  const progressRow = h("div", { class: "file-progress-row" }, progress, cancelOpBtn);
   const statusLine = h("div", { class: "file-status", role: "status" });
   const listBox = h("div", { class: "files-list" });
-  body.replaceChildren(toolbar, uploadBox, h("div", { class: "file-progress-row" }, progress, cancelOpBtn), statusLine, listBox);
+
+  const disabledHint = h(
+    "p",
+    { class: "notice", hidden: browseAllowed },
+    "File transfer is disabled for this machine. Configure allowed roots here, then click Allow file transfer.",
+  );
+  const rootsText = h("textarea", {
+    class: "roots-textarea",
+    rows: "3",
+    placeholder: "One absolute directory per line, e.g. /srv/data",
+    spellcheck: "false",
+  });
+  const rootsStatic = h("p", { class: "muted roots-static", hidden: true });
+  const rootsStatus = h("div", { class: "file-status", role: "status" });
+  const rootsSaveBtn = h("button", { class: "ghost", onClick: () => saveRoots() }, "Save roots");
+  const rootsBox = h(
+    "div",
+    { class: "roots-box" },
+    h("div", { class: "section-head" }, h("h2", {}, "Transfer roots"), rootsSaveBtn),
+    rootsStatic,
+    h(
+      "label",
+      { class: "roots-label" },
+      h("span", { class: "muted" }, "Editable roots saved on the agent (one absolute directory per line):"),
+      rootsText,
+    ),
+    rootsStatus,
+  );
+  body.replaceChildren(disabledHint, rootsBox, toolbar, uploadBox, progressRow, statusLine, listBox);
 
   const state = {
     machineId,
+    browseAllowed: Boolean(browseAllowed),
     modal,
     path: "",
     list: null,
@@ -1655,6 +1701,8 @@ function openFilesModal(machineId) {
     downloadController: null,
     downloading: false,
     progressValue: 0,
+    rootsInfo: null,
+    rootsSaving: false,
   };
   activeFilesModal = state;
 
@@ -1671,6 +1719,19 @@ function openFilesModal(machineId) {
 
   function updateControls() {
     const busy = state.uploading || state.downloading;
+    rootsSaveBtn.disabled = busy || state.rootsSaving;
+    rootsText.disabled = busy || state.rootsSaving;
+    if (!state.browseAllowed) {
+      toolbar.hidden = true;
+      uploadBox.hidden = true;
+      progressRow.hidden = true;
+      statusLine.hidden = true;
+      listBox.hidden = true;
+      return;
+    }
+    toolbar.hidden = false;
+    statusLine.hidden = false;
+    listBox.hidden = false;
     uploadBox.hidden = state.path === "";
     uploadBox.style.display = state.path === "" ? "none" : "";
     fileInput.disabled = busy;
@@ -1678,11 +1739,76 @@ function openFilesModal(machineId) {
     uploadBtn.disabled = busy || !state.uploadFile;
     cancelOpBtn.hidden = !busy;
     progress.hidden = !busy;
+    progressRow.hidden = !busy;
     upBtn.disabled = busy || state.path === "";
     refreshBtn.disabled = busy || state.loading;
     listBox.querySelectorAll(".file-download").forEach((btn) => {
       btn.disabled = busy;
     });
+  }
+
+  async function loadRoots() {
+    rootsSaveBtn.disabled = true;
+    try {
+      const info = await api.fileRoots(machineId);
+      if (state.closed) return;
+      state.rootsInfo = info;
+      rootsText.value = (info.persisted || []).join("\n");
+      if (Array.isArray(info.static) && info.static.length) {
+        rootsStatic.hidden = false;
+        rootsStatic.textContent = `Bootstrap roots from flags/env (read-only): ${info.static.join(", ")}`;
+      } else {
+        rootsStatic.hidden = true;
+        rootsStatic.textContent = "";
+      }
+    } catch (error) {
+      if (!state.closed) {
+        rootsStatus.className = "file-status error";
+        rootsStatus.textContent = (error && error.message) || String(error);
+      }
+    } finally {
+      if (!state.closed) rootsSaveBtn.disabled = state.uploading || state.downloading || state.rootsSaving;
+    }
+  }
+
+  async function saveRoots() {
+    if (state.uploading || state.downloading || state.rootsSaving) return;
+    const roots = rootsText.value
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    state.rootsSaving = true;
+    rootsSaveBtn.disabled = true;
+    rootsText.disabled = true;
+    rootsStatus.className = "file-status";
+    rootsStatus.textContent = "Saving roots…";
+    updateControls();
+    try {
+      const info = await api.setFileRoots(machineId, roots);
+      if (state.closed) return;
+      state.rootsInfo = info;
+      rootsText.value = (info.persisted || []).join("\n");
+      if (Array.isArray(info.static) && info.static.length) {
+        rootsStatic.hidden = false;
+        rootsStatic.textContent = `Bootstrap roots from flags/env (read-only): ${info.static.join(", ")}`;
+      } else {
+        rootsStatic.hidden = true;
+        rootsStatic.textContent = "";
+      }
+      rootsStatus.textContent = `Saved ${(info.persisted || []).length} editable root(s) on the agent.`;
+      if (state.browseAllowed) await loadList("");
+    } catch (error) {
+      if (!state.closed) {
+        rootsStatus.className = "file-status error";
+        rootsStatus.textContent = (error && error.message) || String(error);
+      }
+    } finally {
+      state.rootsSaving = false;
+      if (!state.closed) {
+        rootsSaveBtn.disabled = state.uploading || state.downloading;
+        rootsText.disabled = state.uploading || state.downloading;
+      }
+    }
   }
 
   function navigateUp() {
@@ -1965,7 +2091,8 @@ function openFilesModal(machineId) {
 
   updateControls();
   renderList();
-  loadList("");
+  loadRoots();
+  if (state.browseAllowed) loadList("");
 }
 
 function renderDetail(id) {
@@ -1997,20 +2124,20 @@ function renderDetail(id) {
     "button",
     {
       onClick: () => {
-        if (fileTransferAllowed && machineOnline) openFilesModal(id);
+        if (machineOnline) openFilesModal(id, fileTransferAllowed);
       },
     },
     "Browse files",
   );
   const allowFilesButton = h("button", { onClick: toggleFileTransfer }, "Allow file transfer");
   function updateFileActions() {
-    filesButton.disabled = !fileTransferAllowed || !machineOnline;
-    filesButton.title = !fileTransferAllowed
-      ? "File transfer is disabled for this machine"
-      : !machineOnline
-        ? "Machine offline"
+    filesButton.disabled = !machineOnline;
+    filesButton.title = !machineOnline
+      ? "Machine offline"
+      : !fileTransferAllowed
+        ? "File transfer is disabled; configure allowed roots"
         : "";
-    filesButton.textContent = !fileTransferAllowed ? "File transfer disabled" : "Browse files";
+    filesButton.textContent = !machineOnline ? "Machine offline" : !fileTransferAllowed ? "Configure transfer roots" : "Browse files";
     allowFilesButton.textContent = fileTransferAllowed ? "Disable file transfer" : "Allow file transfer";
   }
   async function toggleFileTransfer() {
@@ -2130,7 +2257,9 @@ function renderDetail(id) {
     updateTerminalActions();
     fileTransferAllowed = Boolean(m.file_transfer_allowed);
     machineOnline = Boolean(m.online);
-    if (!fileTransferAllowed && activeFilesModal && activeFilesModal.machineId === id) closeFilesModal();
+    if (!fileTransferAllowed && activeFilesModal && activeFilesModal.machineId === id && activeFilesModal.browseAllowed) {
+      closeFilesModal();
+    }
     updateFileActions();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));

@@ -18,11 +18,13 @@ import (
 )
 
 type fileManager struct {
-	roots    []string
-	maxBytes int64
-	write    func(typ, id string, v any) error
+	roots     []string
+	rootsPath string
+	maxBytes  int64
+	write     func(typ, id string, v any) error
 
 	mu        sync.Mutex
+	rootsMu   sync.Mutex
 	transfers map[string]chan protocol.Envelope
 	closed    bool
 }
@@ -112,7 +114,7 @@ func (m *fileManager) CloseAll() {
 func (m *fileManager) HandleList(env protocol.Envelope) {
 	res := protocol.FileListResult{
 		Separator: string(filepath.Separator),
-		Roots:     append([]string(nil), m.roots...),
+		Roots:     m.effectiveRoots(),
 		MaxBytes:  m.maxBytes,
 	}
 	var req protocol.FileListRequest
