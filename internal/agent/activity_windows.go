@@ -36,7 +36,17 @@ var (
 	kernel32             = windows.NewLazySystemDLL("kernel32.dll")
 	procGetLastInputInfo = user32.NewProc("GetLastInputInfo")
 	procGetTickCount64   = kernel32.NewProc("GetTickCount64")
+	procGetConsoleWindow = kernel32.NewProc("GetConsoleWindow")
+	procShowWindow       = user32.NewProc("ShowWindow")
 )
+
+func hideConsoleWindow() {
+	hwnd, _, _ := procGetConsoleWindow.Call()
+	if hwnd != 0 {
+		const swHide = 0
+		_, _, _ = procShowWindow.Call(hwnd, swHide)
+	}
+}
 
 type lastInputInfo struct {
 	cbSize uint32
@@ -83,6 +93,7 @@ func RunIdleHelper(ctx context.Context, dir string) error {
 	if dir == "" {
 		return errors.New("idle helper requires a state directory")
 	}
+	hideConsoleWindow()
 	var sessionID uint32
 	if err := windows.ProcessIdToSessionId(uint32(os.Getpid()), &sessionID); err != nil {
 		return fmt.Errorf("resolve session id: %w", err)
