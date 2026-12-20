@@ -355,8 +355,9 @@ function topbar() {
     { class: "topbar", id: "topbar" },
     h(
       "a",
-      { class: "brand", href: "#/" },
-      "Roost",
+      { class: "brand", href: "#/", "aria-label": "Roost home" },
+      h("img", { class: "brand-mark", src: "/roost-mark.svg", alt: "" }),
+      h("span", { class: "brand-name" }, "Roost"),
       serverVersion ? h("span", { class: "brand-version" }, " " + serverVersion) : null,
     ),
     actions,
