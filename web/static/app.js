@@ -57,6 +57,11 @@ const api = {
       method: "PATCH",
       body: JSON.stringify({ terminal_allowed: allowed }),
     }),
+  closeTerminalSession: (id, token) =>
+    request("/api/machines/" + encodeURIComponent(id) + "/terminal/close", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+    }),
   checkUpdate: (id) => request("/api/machines/" + encodeURIComponent(id) + "/update", { method: "POST" }),
   checkAllUpdates: () => request("/api/agents/update", { method: "POST" }),
 };
@@ -1262,6 +1267,33 @@ function renderList() {
 
 let activeTerminal = null;
 
+function terminalStorageKey(machineId) {
+  return "roost.terminal." + machineId;
+}
+
+function loadTerminalSession(machineId) {
+  try {
+    const raw = sessionStorage.getItem(terminalStorageKey(machineId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed.token === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveTerminalSession(machineId, data) {
+  try {
+    sessionStorage.setItem(terminalStorageKey(machineId), JSON.stringify(data));
+  } catch {}
+}
+
+function clearTerminalSession(machineId) {
+  try {
+    sessionStorage.removeItem(terminalStorageKey(machineId));
+  } catch {}
+}
+
 function toBase64(bytes) {
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
@@ -1281,12 +1313,24 @@ function closeTerminal() {
   const active = activeTerminal;
   if (!active) return;
   activeTerminal = null;
+  active.closed = true;
+  active.ended = true;
+  if (active.reconnectTimer) {
+    clearTimeout(active.reconnectTimer);
+    active.reconnectTimer = null;
+  }
   window.removeEventListener("resize", active.onResize);
+  clearTerminalSession(active.machineId);
+  const ws = active.ws;
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    try {
+      ws.send(JSON.stringify({ type: "term_close" }));
+    } catch {}
+  } else if (active.token) {
+    api.closeTerminalSession(active.machineId, active.token).catch(() => {});
+  }
   try {
-    active.ws.send(JSON.stringify({ type: "term_close" }));
-  } catch {}
-  try {
-    active.ws.close();
+    ws?.close();
   } catch {}
   try {
     active.term.dispose();
@@ -1294,11 +1338,12 @@ function closeTerminal() {
   active.modal.remove();
 }
 
-function openTerminal(machineId) {
+function openTerminal(machineId, resumeToken = null) {
   if (typeof Terminal !== "function" || typeof FitAddon === "undefined") {
     alert("Terminal assets are not loaded.");
     return;
   }
+  const storedResume = resumeToken ? loadTerminalSession(machineId) : null;
   closeTerminal();
   const modal = h(
     "div",
@@ -1332,19 +1377,37 @@ function openTerminal(machineId) {
   } catch {}
 
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const url = `${scheme}://${location.host}/api/machines/${encodeURIComponent(machineId)}/terminal?cols=${term.cols}&rows=${term.rows}`;
-  const ws = new WebSocket(url);
-  const state = { term, fit, ws, modal, onResize: null };
+  const state = {
+    machineId,
+    term,
+    fit,
+    modal,
+    ws: null,
+    onResize: null,
+    token: resumeToken,
+    sessionId: storedResume?.session_id || null,
+    offset: 0,
+    graceSeconds: Number(storedResume?.grace_seconds) || 120,
+    ready: false,
+    closed: false,
+    ended: false,
+    announceResume: false,
+    reconnectTimer: null,
+    reconnectDeadline: null,
+    attempts: 0,
+  };
   activeTerminal = state;
 
   const sendResize = () => {
-    if (ws.readyState === WebSocket.OPEN) {
+    const ws = state.ws;
+    if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: "term_resize", data: { cols: term.cols, rows: term.rows } }));
     }
   };
 
   term.onData((text) => {
-    if (ws.readyState !== WebSocket.OPEN) return;
+    const ws = state.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
     const bytes = new TextEncoder().encode(text);
     ws.send(JSON.stringify({ type: "term_data", data: { data: toBase64(bytes) } }));
   });
@@ -1357,29 +1420,132 @@ function openTerminal(machineId) {
   };
   window.addEventListener("resize", state.onResize);
 
-  ws.onopen = () => {
-    term.focus();
-    sendResize();
-  };
-  ws.onmessage = (event) => {
-    let env;
-    try {
-      env = JSON.parse(event.data);
-    } catch {
+  function finishDisconnected() {
+    if (state.ended) return;
+    state.ended = true;
+    state.reconnectDeadline = null;
+    if (state.reconnectTimer) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+    clearTerminalSession(machineId);
+    term.write("\r\n[terminal session ended]\r\n");
+  }
+
+  function scheduleReconnect() {
+    if (state.closed || state.ended || activeTerminal !== state) return;
+    if (!state.token) {
+      state.ended = true;
+      term.write("\r\n[terminal unavailable: it may already be open on another session]\r\n");
       return;
     }
-    if (env.type === "term_data" && env.data && env.data.data) {
-      term.write(fromBase64(env.data.data));
-    } else if (env.type === "term_exit") {
-      const code = env.data?.code ?? 0;
-      const message = env.data?.error ? `\r\n[terminal error: ${env.data.error}]\r\n` : `\r\n[session ended, code ${code}]\r\n`;
-      term.write(message);
+    const now = Date.now();
+    if (state.reconnectDeadline == null) {
+      state.reconnectDeadline = now + Math.max(1, state.graceSeconds || 120) * 1000;
+      term.write("\r\n[connection lost; reconnecting...]\r\n");
     }
-  };
-  ws.onerror = () => term.write("\r\n[terminal unavailable: it may already be open on another session]\r\n");
-  ws.onclose = () => {
-    if (activeTerminal === state) term.write("\r\n[disconnected]\r\n");
-  };
+    if (now >= state.reconnectDeadline) {
+      finishDisconnected();
+      return;
+    }
+    const delay = Math.min(500 * 2 ** Math.min(state.attempts, 4), 5000);
+    state.attempts += 1;
+    if (state.reconnectTimer) clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = setTimeout(async () => {
+      state.reconnectTimer = null;
+      if (state.closed || state.ended || activeTerminal !== state) return;
+      try {
+        const m = await api.machine(machineId);
+        if (state.closed || state.ended || activeTerminal !== state) return;
+        const stored = loadTerminalSession(machineId);
+        const sessionId = state.sessionId || stored?.session_id || "";
+        const mismatch = m.terminal_session_id && sessionId && m.terminal_session_id !== sessionId;
+        if (!m.terminal_busy || mismatch) {
+          finishDisconnected();
+          return;
+        }
+      } catch {}
+      if (state.closed || state.ended || activeTerminal !== state) return;
+      connect(state.token, state.offset, true);
+    }, delay);
+  }
+
+  function connect(token, offset, announce) {
+    if (state.closed || state.ended || activeTerminal !== state) return;
+    if (state.reconnectTimer) {
+      clearTimeout(state.reconnectTimer);
+      state.reconnectTimer = null;
+    }
+    const query = new URLSearchParams({ cols: String(term.cols), rows: String(term.rows) });
+    if (token) {
+      query.set("token", token);
+      query.set("offset", String(offset || 0));
+    }
+    const url = `${scheme}://${location.host}/api/machines/${encodeURIComponent(machineId)}/terminal?${query.toString()}`;
+    const ws = new WebSocket(url);
+    state.ws = ws;
+    state.ready = false;
+    state.announceResume = Boolean(announce);
+
+    ws.onopen = () => {
+      if (activeTerminal !== state || state.ws !== ws) {
+        try {
+          ws.close();
+        } catch {}
+        return;
+      }
+      term.focus();
+      sendResize();
+    };
+    ws.onmessage = (event) => {
+      if (activeTerminal !== state || state.ws !== ws) return;
+      let env;
+      try {
+        env = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (env.type === "term_ready" && env.data) {
+        state.ready = true;
+        state.token = env.data.resume_token || state.token;
+        state.sessionId = env.data.session_id || state.sessionId;
+        state.graceSeconds = Number(env.data.grace_seconds) || state.graceSeconds;
+        state.attempts = 0;
+        state.reconnectDeadline = null;
+        saveTerminalSession(machineId, {
+          token: state.token,
+          session_id: state.sessionId,
+          grace_seconds: state.graceSeconds,
+        });
+        if (state.announceResume) term.write("\r\n[reconnected]\r\n");
+        state.announceResume = false;
+      } else if (env.type === "term_data" && env.data && env.data.data) {
+        const bytes = fromBase64(env.data.data);
+        term.write(bytes);
+        if (typeof env.data.offset === "number") state.offset = env.data.offset + bytes.length;
+        else state.offset += bytes.length;
+      } else if (env.type === "term_exit") {
+        state.ended = true;
+        state.reconnectDeadline = null;
+        if (state.reconnectTimer) {
+          clearTimeout(state.reconnectTimer);
+          state.reconnectTimer = null;
+        }
+        clearTerminalSession(machineId);
+        const code = env.data?.code ?? 0;
+        const message = env.data?.error ? `\r\n[terminal error: ${env.data.error}]\r\n` : `\r\n[session ended, code ${code}]\r\n`;
+        term.write(message);
+      }
+    };
+    ws.onerror = () => {};
+    ws.onclose = () => {
+      if (activeTerminal !== state || state.ws !== ws) return;
+      if (state.closed || state.ended) return;
+      scheduleReconnect();
+    };
+  }
+
+  connect(resumeToken, 0, false);
   term.focus();
 }
 
@@ -1405,12 +1571,18 @@ function renderDetail(id) {
   }
   let terminalAllowed = false;
   let terminalBusy = false;
+  let terminalSessionId = "";
   const terminalButton = h(
     "button",
     {
       onClick: () => {
+        const stored = loadTerminalSession(id);
         if (terminalBusy) {
-          alert("A terminal session is already open for this machine.");
+          if (stored?.token && stored.session_id && stored.session_id === terminalSessionId) {
+            openTerminal(id, stored.token);
+          } else {
+            alert("A terminal session is already open for this machine.");
+          }
           return;
         }
         openTerminal(id);
@@ -1423,13 +1595,25 @@ function renderDetail(id) {
   updateTerminalActions();
 
   function updateTerminalActions() {
-    terminalButton.disabled = !terminalAllowed || terminalBusy;
+    const stored = loadTerminalSession(id);
+    const canResume = Boolean(
+      terminalAllowed && terminalBusy && stored?.token && stored.session_id && stored.session_id === terminalSessionId,
+    );
+    terminalButton.disabled = !terminalAllowed || (terminalBusy && !canResume);
     terminalButton.title = !terminalAllowed
       ? "Terminal is disabled for this machine"
       : terminalBusy
-        ? "A terminal session is already open"
+        ? canResume
+          ? "Resume the existing terminal session"
+          : "A terminal session is already open"
         : "";
-    terminalButton.textContent = !terminalAllowed ? "Terminal disabled" : terminalBusy ? "Terminal busy" : "Open terminal";
+    terminalButton.textContent = !terminalAllowed
+      ? "Terminal disabled"
+      : terminalBusy
+        ? canResume
+          ? "Resume terminal"
+          : "Terminal busy"
+        : "Open terminal";
     allowButton.textContent = terminalAllowed ? "Disable terminal" : "Allow terminal";
   }
 
@@ -1481,6 +1665,8 @@ function renderDetail(id) {
     clearError();
     terminalAllowed = Boolean(m.terminal_allowed);
     terminalBusy = Boolean(m.terminal_busy);
+    terminalSessionId = m.terminal_session_id || "";
+    if (!terminalBusy && !activeTerminal) clearTerminalSession(id);
     updateTerminalActions();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));
