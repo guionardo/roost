@@ -177,6 +177,7 @@ func (s *Server) handleMachines(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) machineView(m Machine) protocol.MachineView {
 	latest := s.manifestVersion()
+	busy, sessionID := s.Hub.TerminalStatus(m.ID)
 	v := protocol.MachineView{
 		ID:                m.ID,
 		Name:              m.Name,
@@ -185,8 +186,8 @@ func (s *Server) machineView(m Machine) protocol.MachineView {
 		Arch:              m.Arch,
 		Version:           m.Version,
 		TerminalAllowed:   m.TerminalAllowed,
-		TerminalBusy:      s.Hub.TerminalBusy(m.ID),
-		TerminalSessionID: s.Hub.TerminalSessionID(m.ID),
+		TerminalBusy:      busy,
+		TerminalSessionID: sessionID,
 		LastSeen:          m.LastSeen,
 		LatestVersion:     latest,
 		UpdateAvailable:   m.Version != "" && latest != "" && m.Version != latest,
@@ -494,6 +495,9 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		case <-att.done:
+			if att.wasResumed() {
+				_ = conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "session resumed"), time.Now().Add(time.Second))
+			}
 			return
 		case td := <-att.data:
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))

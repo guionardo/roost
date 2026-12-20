@@ -73,10 +73,11 @@ type termChunk struct {
 }
 
 type terminalAttachment struct {
-	data chan protocol.TermData
-	exit chan protocol.TermExit
-	done chan struct{}
-	once sync.Once
+	data    chan protocol.TermData
+	exit    chan protocol.TermExit
+	done    chan struct{}
+	once    sync.Once
+	resumed bool
 }
 
 func newTerminalAttachment() *terminalAttachment {
@@ -90,6 +91,13 @@ func newTerminalAttachment() *terminalAttachment {
 func (a *terminalAttachment) close() {
 	a.once.Do(func() { close(a.done) })
 }
+
+func (a *terminalAttachment) closeResumed() {
+	a.resumed = true
+	a.close()
+}
+
+func (a *terminalAttachment) wasResumed() bool { return a.resumed }
 
 type terminal struct {
 	id          string
@@ -149,6 +157,32 @@ func (h *Hub) notify() {
 	}
 }
 
+func (h *Hub) removeAgentTerminalLocked(machineID string) (*terminalAttachment, string) {
+	sid, ok := h.machineTerm[machineID]
+	if !ok {
+		return nil, ""
+	}
+	t := h.terminals[sid]
+	if t == nil {
+		delete(h.machineTerm, machineID)
+		return nil, ""
+	}
+	h.removeTerminalLocked(sid, t)
+	att := t.attached
+	t.attached = nil
+	return att, sid
+}
+
+func deliverAgentDisconnected(att *terminalAttachment, sessionID string) {
+	if att == nil {
+		return
+	}
+	select {
+	case att.exit <- protocol.TermExit{SessionID: sessionID, Code: -1, Error: "agent disconnected"}:
+	default:
+	}
+}
+
 func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 	ac := &agentConn{
 		MachineID: machineID,
@@ -160,6 +194,7 @@ func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 	if old := h.agents[machineID]; old != nil {
 		old.Close()
 	}
+	att, termSID := h.removeAgentTerminalLocked(machineID)
 	h.agents[machineID] = ac
 	st := h.state[machineID]
 	if st == nil {
@@ -169,11 +204,14 @@ func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 	st.Online = true
 	st.LastSeen = time.Now()
 	h.mu.Unlock()
+	deliverAgentDisconnected(att, termSID)
 	h.notify()
 	return ac
 }
 
 func (h *Hub) Unregister(machineID string, ac *agentConn) {
+	var att *terminalAttachment
+	var termSID string
 	h.mu.Lock()
 	if h.agents[machineID] == ac {
 		delete(h.agents, machineID)
@@ -181,25 +219,10 @@ func (h *Hub) Unregister(machineID string, ac *agentConn) {
 			st.Online = false
 			st.LastSeen = time.Now()
 		}
-		if sid, ok := h.machineTerm[machineID]; ok {
-			if t := h.terminals[sid]; t != nil {
-				delete(h.machineTerm, machineID)
-				delete(h.terminals, sid)
-				if t.timer != nil {
-					t.timer.Stop()
-					t.timer = nil
-				}
-				if att := t.attached; att != nil {
-					t.attached = nil
-					select {
-					case att.exit <- protocol.TermExit{SessionID: sid, Code: -1, Error: "agent disconnected"}:
-					default:
-					}
-				}
-			}
-		}
+		att, termSID = h.removeAgentTerminalLocked(machineID)
 	}
 	h.mu.Unlock()
+	deliverAgentDisconnected(att, termSID)
 	ac.Close()
 	h.notify()
 }
@@ -270,6 +293,14 @@ func (h *Hub) TerminalSessionID(machineID string) string {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.machineTerm[machineID]
+}
+
+// TerminalStatus returns busy/session id atomically.
+func (h *Hub) TerminalStatus(machineID string) (bool, string) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	sid := h.machineTerm[machineID]
+	return sid != "", sid
 }
 
 // Send queues a frame for a connected agent. It never blocks.
@@ -471,7 +502,7 @@ func (h *Hub) AttachTerminal(sessionID string, offset int64) (*terminalAttachmen
 		return nil, nil, ErrTerminalNotFound
 	}
 	if old := t.attached; old != nil {
-		old.close()
+		old.closeResumed()
 	}
 	if t.timer != nil {
 		t.timer.Stop()

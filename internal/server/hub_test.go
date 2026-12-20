@@ -343,6 +343,26 @@ func TestHubTerminalOwnerExpiry(t *testing.T) {
 	}
 }
 
+func TestHubTerminalExpiredAndStatus(t *testing.T) {
+	h := NewHub(4)
+	term, err := h.StartTerminal("m1", "s1", terminalOwner{role: RoleOperator, expires: time.Now().Add(-time.Second)})
+	if err != nil {
+		t.Fatalf("StartTerminal: %v", err)
+	}
+	busy, sid := h.TerminalStatus("m1")
+	if !busy || sid != "s1" {
+		t.Fatalf("TerminalStatus = %v, %q", busy, sid)
+	}
+	if _, err := h.LookupTerminal("m1", term.token); !errors.Is(err, ErrTerminalNotFound) {
+		t.Fatalf("expired lookup err = %v, want ErrTerminalNotFound", err)
+	}
+	h.TerminateTerminal("s1")
+	busy, sid = h.TerminalStatus("m1")
+	if busy || sid != "" {
+		t.Fatalf("after terminate TerminalStatus = %v, %q", busy, sid)
+	}
+}
+
 func TestHubTerminateNonAdminTerminals(t *testing.T) {
 	h := NewHub(4)
 	opAgent := seedAgent(h, "m1")

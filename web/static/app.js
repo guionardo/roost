@@ -1538,9 +1538,20 @@ function openTerminal(machineId, resumeToken = null) {
       }
     };
     ws.onerror = () => {};
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (activeTerminal !== state || state.ws !== ws) return;
       if (state.closed || state.ended) return;
+      if (event.code === 4001) {
+        state.ended = true;
+        state.reconnectDeadline = null;
+        if (state.reconnectTimer) {
+          clearTimeout(state.reconnectTimer);
+          state.reconnectTimer = null;
+        }
+        clearTerminalSession(machineId);
+        term.write("\r\n[session resumed in another tab]\r\n");
+        return;
+      }
       scheduleReconnect();
     };
   }
@@ -1666,7 +1677,12 @@ function renderDetail(id) {
     terminalAllowed = Boolean(m.terminal_allowed);
     terminalBusy = Boolean(m.terminal_busy);
     terminalSessionId = m.terminal_session_id || "";
-    if (!terminalBusy && !activeTerminal) clearTerminalSession(id);
+    if (!activeTerminal) {
+      const stored = loadTerminalSession(id);
+      if (stored && (!terminalBusy || !stored.session_id || stored.session_id !== terminalSessionId)) {
+        clearTerminalSession(id);
+      }
+    }
     updateTerminalActions();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));

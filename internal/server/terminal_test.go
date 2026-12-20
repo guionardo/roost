@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -231,7 +232,12 @@ func TestTerminalResumeTakeoverClosesOldAttachment(t *testing.T) {
 	if got := readTermReady(t, browser2); got.SessionID != ready.SessionID {
 		t.Fatalf("takeover ready = %+v", got)
 	}
-	expectWSClosed(t, browser1, 2*time.Second)
+	_ = browser1.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, _, err := browser1.ReadMessage()
+	var closeErr *websocket.CloseError
+	if !errors.As(err, &closeErr) || closeErr.Code != 4001 {
+		t.Fatalf("old browser close = %v, want close code 4001", err)
+	}
 
 	writeWSEnv(t, env.agent, protocol.TypeTermData, ready.SessionID, protocol.TermData{SessionID: ready.SessionID, Data: []byte("ok")})
 	if got := readTermData(t, browser2); string(got.Data) != "ok" {
@@ -300,6 +306,38 @@ func TestTerminalDetachedMaintenanceTerminates(t *testing.T) {
 	}
 	waitHub(t, func() bool { return !env.srv.Hub.TerminalBusy(env.id) })
 	serveWithSession(env.srv, http.MethodPost, "/api/maintenance", `{"enabled":false}`, admin)
+}
+
+func TestTerminalAgentReconnectAndDisconnectFreeSession(t *testing.T) {
+	t.Run("agent reconnect replaces stale terminal", func(t *testing.T) {
+		env := newTerminalEnv(t)
+		browser, ready := startTerminal(t, env)
+		_ = connectFakeAgent(t, env.ts, env.token)
+		exitEnv := readWSEnv(t, browser, protocol.TypeTermExit, 2*time.Second)
+		var te protocol.TermExit
+		if err := protocol.Into(exitEnv, &te); err != nil {
+			t.Fatalf("decode term_exit: %v", err)
+		}
+		if te.SessionID != ready.SessionID || te.Error != "agent disconnected" {
+			t.Fatalf("term_exit = %+v", te)
+		}
+		waitHub(t, func() bool { return !env.srv.Hub.TerminalBusy(env.id) })
+	})
+
+	t.Run("agent disconnect frees terminal", func(t *testing.T) {
+		env := newTerminalEnv(t)
+		browser, ready := startTerminal(t, env)
+		_ = env.agent.Close()
+		exitEnv := readWSEnv(t, browser, protocol.TypeTermExit, 2*time.Second)
+		var te protocol.TermExit
+		if err := protocol.Into(exitEnv, &te); err != nil {
+			t.Fatalf("decode term_exit: %v", err)
+		}
+		if te.SessionID != ready.SessionID || te.Error != "agent disconnected" {
+			t.Fatalf("term_exit = %+v", te)
+		}
+		waitHub(t, func() bool { return !env.srv.Hub.TerminalBusy(env.id) })
+	})
 }
 
 func TestTerminalDetachedOwnerExpiryTerminates(t *testing.T) {
