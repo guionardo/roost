@@ -30,7 +30,9 @@ body {
   top: 0;
 }
 
-.brand { color: var(--text); text-decoration: none; font-weight: 600; letter-spacing: 0.08em; }
+.brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 600; letter-spacing: 0.08em; }
+.brand-mark { width: 24px; height: 24px; display: block; }
+.brand-name { line-height: 1; }
 .brand-version { color: var(--muted); font-weight: 400; font-size: 11px; letter-spacing: 0; }
 
 .page { max-width: 1100px; margin: 0 auto; padding: 24px; }
