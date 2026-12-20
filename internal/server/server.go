@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -132,6 +133,23 @@ func (s *Server) routes() {
 	if err != nil {
 		panic(err)
 	}
+	indexHTML, err := fs.ReadFile(static, "index.html")
+	if err != nil {
+		panic(err)
+	}
+	version := url.QueryEscape(Version)
+	indexPage := strings.NewReplacer(
+		`/styles.css`, `/styles.css?v=`+version,
+		`/vendor/xterm.css`, `/vendor/xterm.css?v=`+version,
+		`/vendor/xterm.js`, `/vendor/xterm.js?v=`+version,
+		`/vendor/addon-fit.js`, `/vendor/addon-fit.js?v=`+version,
+		`/app.js`, `/app.js?v=`+version,
+	).Replace(string(indexHTML))
+	s.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write([]byte(indexPage))
+	})
 	s.mux.Handle("GET /", http.FileServerFS(static))
 }
 

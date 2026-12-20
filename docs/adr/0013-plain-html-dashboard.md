@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; live refresh WebSocket
+- Updated: 2026-12-10; live refresh WebSocket; 2026-12-20 asset cache busting
 
 ## Context
 
@@ -26,6 +26,12 @@ machine detail (metrics + processes), terminal — and a real terminal needs
 - If the UI grows beyond ~6 views or needs complex shared state, adopt Alpine.js
   (no build step) or migrate to Vue. The server only serves a static directory, so
   the change stays at the asset layer.
+- The root `index.html` is served by the server with local asset URLs versioned
+  as `?v=<server version>` (`styles.css`, vendored xterm, `app.js`), and
+  `app.js` propagates that query to the `sha256.js` import. `index.html` is
+  `Cache-Control: no-cache` (tiny, revalidated) while versioned assets stay
+  cacheable, so a server upgrade changes asset URLs and cannot be hidden behind
+  a browser/CDN cache such as Cloudflare's static-file cache.
 
 ## Consequences
 

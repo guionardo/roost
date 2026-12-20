@@ -1,4 +1,5 @@
-import { createSha256 } from "./sha256.js";
+const assetVersion = new URL(import.meta.url).search;
+const { createSha256 } = await import("./sha256.js" + assetVersion);
 
 const app = document.getElementById("app");
 
