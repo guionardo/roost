@@ -207,7 +207,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   self-update works. Windows also needs the `RoostAgentIdle` at-logon helper
   task (registered by `install-agent.ps1` once) for local console idle
   detection; the GUI helper is the signed manifest asset `windows/idle` and is
-  refreshed by agent self-updates automatically.
+  refreshed by agent self-updates automatically. Windows release binaries embed
+  `RT_VERSION` properties (Guiosoft / Roost Agent / version) generated with
+  pinned `go-winres` at release time.
 - Local agent diagnostics: `roost-agent -status` prints the on-host status file
   (next to the log file, `status.json`) without needing token/network — version,
   server/channel, connection state and last error, idle value/error, and last
@@ -262,8 +264,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 ## Current status
 
 - M1–M8 are implemented; **v1 scope is complete**. Roost is live on the NanoPi
-  (server `v0.0.23-test`, agents `v0.0.23-test`; `mauricio` is online on
-  `v0.0.20-test`); see `ROADMAP.md`.
+  (server `v0.0.28-test`; agents self-update from the signed manifest, currently
+  v0.0.24–v0.0.28-test; `mauricio` runs `v0.0.28-test` with active idle helper
+  and working PowerShell terminal); see `ROADMAP.md`.
 - **v2.0 auth** is implemented: explicit local/OIDC modes, `admin`/`operator`/
   `viewer` roles, Keycloak-compatible role mapping, admin maintenance mode,
   session-expiring WebSockets, Origin guard, CSP/security headers and OIDC

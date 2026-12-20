@@ -14,7 +14,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned · `[-]` deferred
 | M2 | Agent core (collectors, WSS, reconnect) | done |
 | M3 | Dashboard live view | done |
 | M4 | Processes on demand | done |
-| M5 | Terminal relay (Linux/macOS) | done |
+| M5 | Terminal relay (PTY/ConPTY) | done |
 | M6 | Machine management and hardening | done |
 | M7 | Prometheus/Grafana integration | done |
 | M8 | Packaging and deployment | done |
@@ -26,10 +26,15 @@ RSS **~15 MB**. NanoPi RSS under load still to measure.
 
 ## Live deployment
 
-Snapshot of the operator's test deployment (2026-12-10):
+Snapshot of the operator's test deployment (2026-12-20):
 
-- NanoPi NEO Air `192.168.88.55`: server `v0.0.23-test`, agents `v0.0.23-test`;
-  server `:8080`, metrics `:9091`, systemd units for server and agent.
+- NanoPi NEO Air `192.168.88.55`: server `v0.0.28-test`; agents self-update from
+  the signed manifest (currently v0.0.24–v0.0.28-test); server `:8080`,
+  metrics `:9091`, systemd units for server and agent. Server runs in `local`
+  auth mode; v2.0 OIDC/roles/maintenance code is available via configuration.
+- `mauricio` (Windows) runs `v0.0.28-test` with the `RoostAgentIdle` GUI helper,
+  active idle detection, and live PowerShell terminal; its executable embeds
+  Roost/Guiosoft version properties.
 - kube-prometheus-stack scrapes `192.168.88.55:9091` with a bearer token from the
   `roost-metrics` Secret; `up{job="roost"} == 1`.
 - Server self-metrics are exposed on `/metrics` and `/api/server`; the dashboard
@@ -40,9 +45,11 @@ Snapshot of the operator's test deployment (2026-12-10):
 - Process lists support server-side search by name/user/PID and offset/limit
   pagination; the dashboard has a search box and **Load more**.
 - The server can trigger `check_update`; the dashboard has per-machine and bulk
-  update-check buttons.
-- Agents `v0.0.17+` acknowledge with `update_status` (`up_to_date`, `updating`,
-  `failed`); the server returns that status to the dashboard.
+  update-check buttons. Background update results are persisted per machine
+  and the dashboard flags failed updates and outdated agent versions.
+- Agent `-status` prints the local `status.json` (connection, idle error, last
+  update result, paths) on hosts the server cannot reach. Windows idle helper
+  updates automatically from signed manifest asset `windows/idle`.
 - Dashboard live updates use an authenticated `/api/ws` refresh signal with a
   15-second polling fallback.
 - Agent manifests are Ed25519-signed; the legacy signature let v0.0.17 agents
@@ -57,8 +64,8 @@ Snapshot of the operator's test deployment (2026-12-10):
   present on NanoPi, guiosoft-info, and the Mac.
 - Agent update channels: stable at the root and beta under `agents/beta`, with
   per-channel sequence files and installer flags.
-- Four agents are online on `v0.0.22-test`; `mauricio` is online on
-  `v0.0.20-test`. Windows code signing remains an open policy issue.
+- Six machines are registered (five online at the last check; `Benjamin PC` was
+  still on `v0.0.23-test`). Windows code signing remains an open policy issue.
 - `guiosoft-info` and `guionote-hp` were migrated from legacy root units under
   `/usr/local/bin` to the non-root installer and now run as the existing
   `guionardo` user; their terminals inherit `sudo`.
@@ -70,7 +77,7 @@ Snapshot of the operator's test deployment (2026-12-10):
 
 ## M0 — Decisions and docs (done)
 
-- [x] ADRs 0001–0016 under `docs/adr/`
+- [x] ADRs 0001–0020 under `docs/adr/`
 - [x] `AGENTS.md` contributor/agent guide
 - [x] `SPECS.md` aligned (macOS agents, JSON control store)
 - [x] Repo/name decision: Roost
@@ -123,16 +130,15 @@ Goal: a real agent connects, identifies itself, and streams metrics.
 
 **Exit:** clicking a machine lists its processes without periodic cost.
 
-## M5 — Terminal relay (Linux/macOS) (done)
+## M5 — Terminal relay (PTY/ConPTY) (done)
 
-- [x] Agent PTY via `creack/pty` (build-tagged; Windows stub)
+- [x] Agent PTY via `creack/pty` on Linux/macOS and ConPTY on Windows 10 1809+ (HPCON `UpdateProcThreadAttribute` fixed; live-verified on `mauricio`)
 - [x] `term_open`/`term_data`/`term_resize`/`term_close` relay
 - [x] Server terminal WS; one session per machine lock
 - [x] Vendored `xterm.js` + addon-fit UI (`make vendor-web`)
 - [x] PTY and hub-session tests; terminal captured with Chrome
 
-**Exit:** interactive shell from the dashboard; relay has a unit test.
-Windows ConPTY stays deferred.
+**Exit:** interactive shell from the dashboard on Linux/macOS/Windows; relay has unit tests.
 
 ## M6 — Machine management and hardening (done)
 
@@ -225,7 +231,7 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   events with 2 MiB × 3 rotation; `get_logs` tail retrieval and dashboard card
   (ADR-0020, `v0.0.20-test`)
 - [x] Windows ConPTY terminal (Windows 10 1809+): CreatePseudoConsole,
-  resize/close, and `%COMSPEC%`; tested in Windows CI (ADR-0007)
+  resize/close, `%COMSPEC%`; HPCON attribute fixed and live-verified in PowerShell on `mauricio` (ADR-0007)
 - [-] Windows code signing / Device Guard: the unsigned agent executable is
   blocked by policy on `mauricio`; evaluate SignPath/Certum/self-signed signing
   and the required publisher/hash policy exception. See
@@ -242,7 +248,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   (no traversal or symlink escape) and avoid staging files on the server.
   See proposed ADR-0018.
 - [x] User idle time detection: active/inactive/unknown in dashboard, 5 min
-  threshold, Windows WTS + idle module, Grafana panels (ADR-0010)
+  threshold, idle module (Linux/macOS) + interactive-session GUI helper
+  `roost-agent-idle.exe` (Windows), auto-updated via signed manifest asset
+  `windows/idle`, Grafana panels (ADR-0010)
 - [-] Foreground process detection pending analysis (ADR-0010)
 - [x] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics`, `/api/server`,
   and the dashboard server line
@@ -257,6 +265,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   pages, dashboard search and **Load more**
 - [x] Server-triggered `check_update` with per-machine and bulk dashboard actions;
   `update_status` acknowledgments in `v0.0.17-test`
+- [x] Update failure/outdated detection and local agent diagnostics: background
+  update results persisted per machine, dashboard failed/update-available state,
+  `roost-agent -status` local `status.json` (connection, idle/update errors, paths)
 - [x] Improve process CPU sampling accuracy: 500 ms two-sample window
 - [-] OTLP push exporter fallback if the collector cannot scrape the server (ADR-0004)
 - [-] Optional direct TLS (`-tls-cert`/`-tls-key`) when not behind Cloudflare Tunnel (ADR-0009)
@@ -273,6 +284,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [x] Project README with quickstart, download links, and deployment notes
 - [x] Tag-driven GitHub release workflow for server/agent assets with build
   provenance attestations and optional Windows Authenticode signing
+- [x] Windows executable version properties (`RT_VERSION`) embedded via pinned
+  `go-winres` during release: product/company/description/copyright/original
+  filename and numeric FileVersion + release ProductVersion
 - [x] Add `govulncheck` and `golangci-lint` (modernize) to `make check` and CI
 - [x] Pre-commit hook: detect `go fix` changes to untracked Go files
 - [-] Run the visual check in CI, with Chrome as a reference renderer
