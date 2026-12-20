@@ -10,24 +10,52 @@ type Envelope struct {
 }
 
 const (
-	TypeRegister     = "register"
-	TypeHeartbeat    = "heartbeat"
-	TypeMetrics      = "metrics"
-	TypeProcesses    = "processes"
-	TypeAck          = "ack"
-	TypeError        = "error"
-	TypeGetMetrics   = "get_metrics"
-	TypeGetProcs     = "get_processes"
-	TypeCheckUpdate  = "check_update"
-	TypeUpdateStatus = "update_status"
-	TypeGetLogs      = "get_logs"
-	TypeLogs         = "logs"
-	TypeTermOpen     = "term_open"
-	TypeTermReady    = "term_ready"
-	TypeTermData     = "term_data"
-	TypeTermResize   = "term_resize"
-	TypeTermClose    = "term_close"
-	TypeTermExit     = "term_exit"
+	TypeRegister          = "register"
+	TypeHeartbeat         = "heartbeat"
+	TypeMetrics           = "metrics"
+	TypeProcesses         = "processes"
+	TypeAck               = "ack"
+	TypeError             = "error"
+	TypeGetMetrics        = "get_metrics"
+	TypeGetProcs          = "get_processes"
+	TypeCheckUpdate       = "check_update"
+	TypeUpdateStatus      = "update_status"
+	TypeGetLogs           = "get_logs"
+	TypeLogs              = "logs"
+	TypeTermOpen          = "term_open"
+	TypeTermReady         = "term_ready"
+	TypeTermData          = "term_data"
+	TypeTermResize        = "term_resize"
+	TypeTermClose         = "term_close"
+	TypeTermExit          = "term_exit"
+	TypeFileList          = "file_list"
+	TypeFileListResult    = "file_list_result"
+	TypeFileStat          = "file_stat"
+	TypeFileStatResult    = "file_stat_result"
+	TypeFileDownloadStart = "file_download_start"
+	TypeFileDownloadMeta  = "file_download_meta"
+	TypeFileDownloadChunk = "file_download_chunk"
+	TypeFileUploadStart   = "file_upload_start"
+	TypeFileUploadChunk   = "file_upload_chunk"
+	TypeFileUploadDone    = "file_upload_done"
+	TypeFileUploadStaged  = "file_upload_staged"
+	TypeFileCommit        = "file_commit"
+	TypeFileAck           = "file_ack"
+	TypeFileDone          = "file_done"
+	TypeFileError         = "file_error"
+	TypeFileCancel        = "file_cancel"
+)
+
+const (
+	FileErrOutsideRoots = "outside_roots"
+	FileErrNotFound     = "not_found"
+	FileErrExists       = "exists"
+	FileErrTooLarge     = "too_large"
+	FileErrPermission   = "permission"
+	FileErrInvalid      = "invalid"
+	FileErrIO           = "io"
+	FileErrCancelled    = "cancelled"
+	FileErrBusy         = "busy"
 )
 
 type Register struct {
@@ -159,21 +187,22 @@ func (m AgentManifest) SequenceBytes() ([]byte, error) {
 // MachineView is a machine as shown to the dashboard: stored identity plus live
 // state merged in by the server.
 type MachineView struct {
-	ID                string        `json:"id"`
-	Name              string        `json:"name"`
-	Hostname          string        `json:"hostname"`
-	OS                string        `json:"os"`
-	Arch              string        `json:"arch"`
-	Version           string        `json:"version"`
-	TerminalAllowed   bool          `json:"terminal_allowed"`
-	TerminalBusy      bool          `json:"terminal_busy"`
-	TerminalSessionID string        `json:"terminal_session_id,omitempty"`
-	Online            bool          `json:"online"`
-	LastSeen          int64         `json:"last_seen"`
-	Metrics           *Metrics      `json:"metrics,omitempty"`
-	Update            *UpdateRecord `json:"update,omitempty"`
-	LatestVersion     string        `json:"latest_version,omitempty"`
-	UpdateAvailable   bool          `json:"update_available,omitempty"`
+	ID                  string        `json:"id"`
+	Name                string        `json:"name"`
+	Hostname            string        `json:"hostname"`
+	OS                  string        `json:"os"`
+	Arch                string        `json:"arch"`
+	Version             string        `json:"version"`
+	TerminalAllowed     bool          `json:"terminal_allowed"`
+	TerminalBusy        bool          `json:"terminal_busy"`
+	TerminalSessionID   string        `json:"terminal_session_id,omitempty"`
+	FileTransferAllowed bool          `json:"file_transfer_allowed"`
+	Online              bool          `json:"online"`
+	LastSeen            int64         `json:"last_seen"`
+	Metrics             *Metrics      `json:"metrics,omitempty"`
+	Update              *UpdateRecord `json:"update,omitempty"`
+	LatestVersion       string        `json:"latest_version,omitempty"`
+	UpdateAvailable     bool          `json:"update_available,omitempty"`
 }
 
 type TermOpen struct {
@@ -192,6 +221,117 @@ type TermData struct {
 	SessionID string `json:"session_id"`
 	Data      []byte `json:"data"`
 	Offset    int64  `json:"offset,omitempty"`
+}
+
+type FileListRequest struct {
+	Path string `json:"path,omitempty"`
+}
+
+type FileEntry struct {
+	Name      string `json:"name"`
+	Path      string `json:"path"`
+	IsDir     bool   `json:"is_dir,omitempty"`
+	IsSymlink bool   `json:"is_symlink,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+	Modified  int64  `json:"modified,omitempty"`
+}
+
+type FileListResult struct {
+	Path      string      `json:"path,omitempty"`
+	Parent    string      `json:"parent,omitempty"`
+	Separator string      `json:"separator"`
+	Roots     []string    `json:"roots,omitempty"`
+	Entries   []FileEntry `json:"entries,omitempty"`
+	MaxBytes  int64       `json:"max_bytes,omitempty"`
+	Code      string      `json:"code,omitempty"`
+	Error     string      `json:"error,omitempty"`
+}
+
+type FileStatRequest struct {
+	Path string `json:"path"`
+}
+
+type FileStatResult struct {
+	Path      string `json:"path,omitempty"`
+	Name      string `json:"name,omitempty"`
+	IsDir     bool   `json:"is_dir,omitempty"`
+	IsSymlink bool   `json:"is_symlink,omitempty"`
+	Size      int64  `json:"size,omitempty"`
+	Modified  int64  `json:"modified,omitempty"`
+	Code      string `json:"code,omitempty"`
+	Error     string `json:"error,omitempty"`
+}
+
+type FileDownloadStart struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+}
+
+type FileDownloadMeta struct {
+	ID       string `json:"id"`
+	Path     string `json:"path"`
+	Name     string `json:"name"`
+	SHA256   string `json:"sha256"`
+	Size     int64  `json:"size"`
+	Modified int64  `json:"modified,omitempty"`
+}
+
+type FileDownloadChunk struct {
+	ID   string `json:"id"`
+	Seq  uint64 `json:"seq"`
+	Data []byte `json:"data,omitempty"`
+	EOF  bool   `json:"eof,omitempty"`
+}
+
+type FileUploadStart struct {
+	ID        string `json:"id"`
+	Dir       string `json:"dir"`
+	Name      string `json:"name"`
+	Size      int64  `json:"size"`
+	Overwrite bool   `json:"overwrite,omitempty"`
+}
+
+type FileUploadChunk struct {
+	ID   string `json:"id"`
+	Seq  uint64 `json:"seq"`
+	Data []byte `json:"data"`
+}
+
+type FileUploadDone struct {
+	ID   string `json:"id"`
+	Size int64  `json:"size"`
+}
+
+type FileUploadStaged struct {
+	ID     string `json:"id"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+type FileCommit struct {
+	ID string `json:"id"`
+}
+
+type FileAck struct {
+	ID  string `json:"id"`
+	Seq uint64 `json:"seq"`
+}
+
+type FileDone struct {
+	ID     string `json:"id"`
+	Path   string `json:"path"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+type FileError struct {
+	ID      string `json:"id"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+type FileCancel struct {
+	ID string `json:"id"`
 }
 
 type TermResize struct {
