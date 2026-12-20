@@ -47,18 +47,38 @@ type DiskUsage struct {
 	Total  uint64 `json:"total"`
 }
 
+type SmartDrive struct {
+	Device             string   `json:"device"`
+	Model              string   `json:"model,omitempty"`
+	Health             string   `json:"health"`
+	TemperatureC       *float64 `json:"temperature_c,omitempty"`
+	WearPercent        *float64 `json:"wear_percent,omitempty"`
+	ReallocatedSectors *uint64  `json:"reallocated_sectors,omitempty"`
+	Error              string   `json:"error,omitempty"`
+	Remedy             string   `json:"remedy,omitempty"`
+}
+
+type SmartReport struct {
+	State     string       `json:"state"`
+	Message   string       `json:"message,omitempty"`
+	Remedy    string       `json:"remedy,omitempty"`
+	CheckedAt int64        `json:"checked_at,omitempty"`
+	Drives    []SmartDrive `json:"drives,omitempty"`
+}
+
 type Metrics struct {
-	CPU                float64     `json:"cpu"`
-	MemUsed            uint64      `json:"mem_used"`
-	MemTotal           uint64      `json:"mem_total"`
-	DiskUsed           uint64      `json:"disk_used"`
-	DiskTotal          uint64      `json:"disk_total"`
-	Disks              []DiskUsage `json:"disks,omitempty"`
-	UptimeSeconds      uint64      `json:"uptime_seconds"`
-	AgentUptimeSeconds uint64      `json:"agent_uptime_seconds"`
-	IdleSeconds        float64     `json:"idle_seconds"`
-	Foreground         string      `json:"foreground"`
-	TS                 int64       `json:"ts"`
+	CPU                float64      `json:"cpu"`
+	MemUsed            uint64       `json:"mem_used"`
+	MemTotal           uint64       `json:"mem_total"`
+	DiskUsed           uint64       `json:"disk_used"`
+	DiskTotal          uint64       `json:"disk_total"`
+	Disks              []DiskUsage  `json:"disks,omitempty"`
+	Smart              *SmartReport `json:"smart,omitempty"`
+	UptimeSeconds      uint64       `json:"uptime_seconds"`
+	AgentUptimeSeconds uint64       `json:"agent_uptime_seconds"`
+	IdleSeconds        float64      `json:"idle_seconds"`
+	Foreground         string       `json:"foreground"`
+	TS                 int64        `json:"ts"`
 }
 
 type Process struct {
