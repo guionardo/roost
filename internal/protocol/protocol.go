@@ -47,6 +47,8 @@ const (
 	TypeFileRootsGet      = "file_roots_get"
 	TypeFileRootsSet      = "file_roots_set"
 	TypeFileRootsResult   = "file_roots_result"
+	TypeSetServerURL      = "set_server_url"
+	TypeServerURLResult   = "server_url_result"
 )
 
 const (
@@ -68,6 +70,7 @@ type Register struct {
 	Arch       string `json:"arch"`
 	Version    string `json:"version"`
 	HardwareID string `json:"hardware_id,omitempty"`
+	ServerURL  string `json:"server_url,omitempty"`
 }
 
 type DiskUsage struct {
@@ -200,6 +203,7 @@ type MachineView struct {
 	TerminalBusy        bool          `json:"terminal_busy"`
 	TerminalSessionID   string        `json:"terminal_session_id,omitempty"`
 	FileTransferAllowed bool          `json:"file_transfer_allowed"`
+	ServerURL           string        `json:"server_url,omitempty"`
 	Online              bool          `json:"online"`
 	LastSeen            int64         `json:"last_seen"`
 	Metrics             *Metrics      `json:"metrics,omitempty"`
@@ -348,6 +352,17 @@ type FileRootsResult struct {
 	MaxBytes  int64    `json:"max_bytes,omitempty"`
 	Code      string   `json:"code,omitempty"`
 	Error     string   `json:"error,omitempty"`
+}
+
+type SetServerURLRequest struct {
+	URL string `json:"url"`
+}
+
+type ServerURLResult struct {
+	URL      string `json:"url,omitempty"`
+	Previous string `json:"previous,omitempty"`
+	Code     string `json:"code,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 type TermResize struct {

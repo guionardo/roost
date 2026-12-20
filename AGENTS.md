@@ -143,7 +143,11 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 ## Architecture in one breath
 
 - Agent dials **outbound WSS** to the server with a per-machine bearer token; the
-  server never dials agents (ADR-0002).
+  server never dials agents (ADR-0002). The agent server address can be changed
+  remotely by operator/admin (`PUT /api/machines/{id}/server-url` or machine
+  page **Change server**): it probes `/agent/probe` with the token, persists
+  `server-url.json` beside its log/status (overrides `-server`), and reconnects
+  (ADR-0022).
 - Every frame is a JSON envelope `{type, id, data}`; terminal bytes are base64
   inside `data`.
 - Control plane (users, machines, token hashes) is one atomic JSON file at
@@ -290,6 +294,7 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 | [0019](./docs/adr/0019-update-replay-protection.md) | Signed sequence update replay protection | Accepted |
 | [0020](./docs/adr/0020-agent-event-log.md) | Agent event log with size rotation and retrieval | Accepted |
 | [0021](./docs/adr/0021-smart-storage-status.md) | External smartctl for SMART storage health | Accepted |
+| [0022](./docs/adr/0022-remote-agent-server-url.md) | Remote agent server address switching | Accepted |
 
 ## Current status
 
@@ -328,6 +333,10 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   `os.Root` roots with 64 KiB seq/ack chunks, temp+checksum commit, atomic
   no-clobber link or explicit overwrite, 1/machine + 4 global caps, lifecycle
   cancellation, remote/CLI editable roots and new-machine setup instruction,
-  and pure-JS download checksum verification (ADR-0018).
+  and pure-JS download checksum verification (ADR-0018); operators/admins can
+  switch an online agent's server address from the machine page or
+  `PUT /api/machines/{id}/server-url`; the agent validates the candidate with a
+  token-bearing `/agent/probe`, saves `server-url.json` (0600, overrides the
+  startup `-server`) and reconnects (ADR-0022).
 - Out of v1 scope: session recording, multi-server, plugins, MQTT, ACME
   automation, local time-series storage. See `SPECS.md` §2.

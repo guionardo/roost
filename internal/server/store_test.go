@@ -52,6 +52,7 @@ func TestStoreUsersAndMachines(t *testing.T) {
 
 	s.UpdateAgent(m.ID, protocol.Register{
 		MachineID: m.ID, Hostname: "box", OS: "linux", Arch: "arm", Version: "1.0",
+		ServerURL: "wss://roost.example/agent/ws",
 	})
 	if err := s.Flush(); err != nil {
 		t.Fatalf("Flush: %v", err)
@@ -79,7 +80,7 @@ func TestStoreUsersAndMachines(t *testing.T) {
 			found = new(mm)
 		}
 	}
-	if found == nil || found.Hostname != "box" || found.LastSeen == 0 {
+	if found == nil || found.Hostname != "box" || found.LastSeen == 0 || found.ServerURL != "wss://roost.example/agent/ws" {
 		t.Fatalf("machine not persisted correctly: %+v", found)
 	}
 

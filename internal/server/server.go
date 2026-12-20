@@ -111,6 +111,7 @@ func (s *Server) routes() {
 	s.mux.Handle("DELETE /api/machines/{id}", operate(http.HandlerFunc(s.handleMachineDelete)))
 	s.mux.Handle("GET /api/machines/{id}", read(http.HandlerFunc(s.handleMachineGet)))
 	s.mux.Handle("PATCH /api/machines/{id}", operate(http.HandlerFunc(s.handleMachinePatch)))
+	s.mux.Handle("PUT /api/machines/{id}/server-url", operate(http.HandlerFunc(s.handleSetServerURL)))
 	s.mux.Handle("GET /api/machines/{id}/processes", read(http.HandlerFunc(s.handleProcesses)))
 	s.mux.Handle("GET /api/machines/{id}/logs", read(http.HandlerFunc(s.handleLogs)))
 	s.mux.Handle("POST /api/machines/{id}/token", operate(http.HandlerFunc(s.handleRegenerateToken)))
@@ -125,6 +126,7 @@ func (s *Server) routes() {
 	s.mux.Handle("GET /api/machines/{id}/files/roots", operate(http.HandlerFunc(s.handleFileRootsGet)))
 	s.mux.Handle("PUT /api/machines/{id}/files/roots", operate(http.HandlerFunc(s.handleFileRootsSet)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
+	s.mux.HandleFunc("GET /agent/probe", s.handleAgentProbe)
 
 	static, err := fs.Sub(web.FS, "static")
 	if err != nil {
@@ -199,6 +201,7 @@ func (s *Server) machineView(m Machine) protocol.MachineView {
 		TerminalBusy:        busy,
 		TerminalSessionID:   sessionID,
 		FileTransferAllowed: m.FileTransferAllowed,
+		ServerURL:           m.ServerURL,
 		LastSeen:            m.LastSeen,
 		LatestVersion:       latest,
 		UpdateAvailable:     m.Version != "" && latest != "" && m.Version != latest,
@@ -837,6 +840,21 @@ func (s *Server) handleAgentWS(w http.ResponseWriter, r *http.Request) {
 	s.agentReader(ac)
 }
 
+// Agent outbound connection auth has no user cookies; the token in the
+// Authorization header selects the machine. The probe endpoint lets an agent
+// validate a candidate server URL and token without registering a second
+// websocket connection.
+func (s *Server) handleAgentProbe(w http.ResponseWriter, r *http.Request) {
+	// Responses depend on the bearer token; never let a proxy cache them across tokens.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Vary", "Authorization")
+	if _, ok := s.Store.MachineByToken(bearerToken(r)); !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 func bearerToken(r *http.Request) string {
 	h := r.Header.Get("Authorization")
 	if after, ok := strings.CutPrefix(h, "Bearer "); ok {
@@ -940,7 +958,7 @@ func (s *Server) agentReader(ac *agentConn) {
 			if protocol.Into(env, &te) == nil {
 				s.Hub.deliverTermExit(env.ID, te)
 			}
-		case protocol.TypeFileListResult, protocol.TypeFileStatResult, protocol.TypeFileDownloadMeta, protocol.TypeFileDownloadChunk, protocol.TypeFileAck, protocol.TypeFileUploadStaged, protocol.TypeFileDone, protocol.TypeFileError, protocol.TypeFileRootsResult:
+		case protocol.TypeFileListResult, protocol.TypeFileStatResult, protocol.TypeFileDownloadMeta, protocol.TypeFileDownloadChunk, protocol.TypeFileAck, protocol.TypeFileUploadStaged, protocol.TypeFileDone, protocol.TypeFileError, protocol.TypeFileRootsResult, protocol.TypeServerURLResult:
 			s.Hub.deliverFileEnvelope(env)
 		}
 	}

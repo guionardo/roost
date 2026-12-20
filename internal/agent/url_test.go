@@ -26,4 +26,9 @@ func TestResolveURL(t *testing.T) {
 	if _, err := ResolveURL("ftp://host"); err == nil {
 		t.Fatal("unsupported scheme should error")
 	}
+	for _, bad := range []string{"http://user:pass@host", "https://host/path?x=1", "https://host/path#frag", "https://", " "} {
+		if _, err := ResolveURL(bad); err == nil {
+			t.Errorf("ResolveURL(%q) should error", bad)
+		}
+	}
 }

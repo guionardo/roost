@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -36,6 +37,7 @@ type Config struct {
 	TransferRoots     []string
 	TransferMaxBytes  int64
 	TransferRootsFile string
+	ServerURLFile     string
 }
 
 type Agent struct {
@@ -47,6 +49,8 @@ type Agent struct {
 	statusWrite   func(typ, id string, v any) error
 	status        *statusWriter
 	smart         *smartCollector
+	serverMu      sync.RWMutex
+	serverURL     string
 }
 
 func New(cfg Config) *Agent {
@@ -60,12 +64,21 @@ func New(cfg Config) *Agent {
 		cfg.Version = "dev"
 	}
 	setIdleStateDir(cfg.IdleDir)
+	if cfg.ServerURLFile == "" {
+		cfg.ServerURLFile = DefaultServerURLFile(cfg.LogFile)
+	}
+	if persisted, err := LoadServerURLFile(cfg.ServerURLFile); err != nil {
+		slog.Warn("ignoring persisted server URL", "path", cfg.ServerURLFile, "err", err)
+	} else if persisted != "" {
+		cfg.ServerURL = persisted
+	}
 	a := &Agent{
 		cfg:           cfg,
 		hardware:      hardwareID(),
 		dialer:        websocket.Dialer{HandshakeTimeout: 10 * time.Second},
 		updateTrigger: make(chan string, 1),
 		status:        newStatusWriter(cfg.StatusFile, cfg),
+		serverURL:     cfg.ServerURL,
 	}
 	if cfg.SmartInterval > 0 {
 		a.smart = newSmartCollector(cfg.SmartctlPath, cfg.SmartInterval, a.status)
@@ -102,6 +115,11 @@ func (a *Agent) Run(ctx context.Context) {
 	backoff := time.Second
 	for {
 		connected, err := a.session(ctx)
+		if errors.Is(err, errAgentServerURLChanged) {
+			a.status.SetDisconnected(nil)
+			backoff = time.Second
+			continue
+		}
 		if ctx.Err() != nil {
 			a.status.SetStopped()
 			return
@@ -126,7 +144,7 @@ func (a *Agent) Run(ctx context.Context) {
 func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 	header := http.Header{}
 	header.Set("Authorization", "Bearer "+a.cfg.Token)
-	conn, resp, err := a.dialer.DialContext(ctx, a.cfg.ServerURL, header)
+	conn, resp, err := a.dialer.DialContext(ctx, a.currentServerURL(), header)
 	if err != nil {
 		if resp != nil {
 			return false, fmt.Errorf("dial: %w (status %s)", err, resp.Status)
@@ -230,6 +248,16 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 				files.Dispatch(env)
 			case protocol.TypeFileRootsGet, protocol.TypeFileRootsSet:
 				go files.HandleRoots(env)
+			case protocol.TypeSetServerURL:
+				var req protocol.SetServerURLRequest
+				if protocol.Into(env, &req) == nil {
+					res := a.applyServerURL(req.URL)
+					_ = write(protocol.TypeServerURLResult, env.ID, res)
+					if res.Error == "" {
+						readErrCh <- errAgentServerURLChanged
+						return
+					}
+				}
 			}
 		}
 	}()
@@ -262,5 +290,6 @@ func (a *Agent) register() protocol.Register {
 		Arch:       runtime.GOARCH,
 		Version:    a.cfg.Version,
 		HardwareID: a.hardware,
+		ServerURL:  a.currentServerURL(),
 	}
 }

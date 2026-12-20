@@ -254,6 +254,9 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   (`roost-agent transfer-roots`, `/api/machines/{id}/files/roots`, Files roots
   editor) with new-machine setup instruction, dashboard file browser and
   pure-JS checksum verification (ADR-0018)
+- [x] Remote agent server address switch between LAN and tunnel URLs from the
+  machine detail page (`PUT /api/machines/{id}/server-url`, persisted
+  `server-url.json`, token-checked `/agent/probe` before saving; ADR-0022)
 - [x] User idle time detection: active/inactive/unknown in dashboard, 5 min
   threshold, idle module (Linux/macOS) + interactive-session GUI helper
   `roost-agent-idle.exe` (Windows), auto-updated via signed manifest asset

@@ -73,6 +73,11 @@ const api = {
       method: "PUT",
       body: JSON.stringify({ roots }),
     }),
+  setServerURL: (id, url) =>
+    request("/api/machines/" + encodeURIComponent(id) + "/server-url", {
+      method: "PUT",
+      body: JSON.stringify({ url }),
+    }),
   closeTerminalSession: (id, token) =>
     request("/api/machines/" + encodeURIComponent(id) + "/terminal/close", {
       method: "POST",
@@ -686,7 +691,10 @@ function smartCard(smart) {
 }
 
 function agentCardDetails(m) {
-  const lines = [h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8))];
+  const lines = [
+    h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8)),
+    h("p", { class: "muted server-url", title: m.server_url || "" }, "server " + (m.server_url || "—")),
+  ];
   const u = m.update;
   if (u) {
     const target = u.target ? ` → ${u.target}` : "";
@@ -1152,6 +1160,73 @@ function openPassword() {
   );
   document.body.append(modal);
   current.focus();
+}
+
+function openServerURLModal(id, name, current) {
+  const input = h("input", {
+    name: "server_url",
+    type: "text",
+    placeholder: "https://roost.example.com",
+    value: current || "",
+    required: true,
+    autocomplete: "off",
+    spellcheck: "false",
+  });
+  const status = h("p", { class: "error", role: "status", hidden: true });
+  const saveBtn = h("button", { type: "submit", class: "primary" }, "Save and reconnect");
+  const modal = h(
+    "div",
+    { class: "modal" },
+    h(
+      "div",
+      { class: "modal-panel narrow" },
+      h(
+        "div",
+        { class: "modal-head" },
+        h("strong", {}, `Server address for ${name}`),
+        h("button", { class: "ghost", onClick: () => modal.remove() }, "Close"),
+      ),
+      h(
+        "form",
+        {
+          class: "modal-body form",
+          onSubmit: async (event) => {
+            event.preventDefault();
+            const value = input.value.trim();
+            if (!value) return;
+            saveBtn.disabled = true;
+            status.hidden = true;
+            try {
+              const res = await api.setServerURL(id, value);
+              saveBtn.disabled = false;
+              input.value = res.url || value;
+              status.className = "muted";
+              status.textContent = `Agent saved ${input.value} and is reconnecting.`;
+              status.hidden = false;
+              requestLiveRefresh();
+            } catch (err) {
+              saveBtn.disabled = false;
+              status.className = "error";
+              status.textContent = err.message;
+              status.hidden = false;
+            }
+          },
+        },
+        h(
+          "p",
+          { class: "muted" },
+          "The agent checks the target server and machine token before saving, then reconnects to the new address. Switch between the same Roost server's LAN and tunnel URLs (for example https://roost.guiosoft.info).",
+        ),
+        h("label", {}, "Server URL", input),
+        h("p", { class: "muted" }, "Accepts http(s):// or ws(s):// URLs; http(s) adds /agent/ws."),
+        status,
+        saveBtn,
+      ),
+    ),
+  );
+  document.body.append(modal);
+  input.focus();
+  input.select();
 }
 
 function openAddMachine() {
@@ -2120,6 +2195,21 @@ function renderDetail(id) {
   let terminalSessionId = "";
   let fileTransferAllowed = false;
   let machineOnline = false;
+  let machineServerURL = "";
+  let machineName = "";
+  const serverButton = h(
+    "button",
+    {
+      onClick: () => {
+        if (machineOnline) openServerURLModal(id, machineName || id.slice(0, 8), machineServerURL);
+      },
+    },
+    "Change server",
+  );
+  function updateServerAction() {
+    serverButton.disabled = !machineOnline;
+    serverButton.title = machineOnline ? "Change the server address the agent connects to" : "Machine offline";
+  }
   const filesButton = h(
     "button",
     {
@@ -2171,8 +2261,10 @@ function renderDetail(id) {
   const allowButton = h("button", { onClick: toggleTerminal }, "Allow terminal");
   terminalButton.disabled = true;
   filesButton.disabled = true;
+  serverButton.disabled = true;
   updateTerminalActions();
   updateFileActions();
+  updateServerAction();
 
   function updateTerminalActions() {
     const stored = loadTerminalSession(id);
@@ -2228,6 +2320,7 @@ function renderDetail(id) {
             canManageMachines() ? allowButton : null,
             canManageMachines() ? filesButton : null,
             canManageMachines() ? allowFilesButton : null,
+            canManageMachines() ? serverButton : null,
             canManageMachines() ? h("button", { onClick: () => checkAgentUpdate(id) }, "Check update") : null,
             canManageMachines() ? h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token") : null,
             canManageMachines() ? h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete") : null,
@@ -2257,10 +2350,13 @@ function renderDetail(id) {
     updateTerminalActions();
     fileTransferAllowed = Boolean(m.file_transfer_allowed);
     machineOnline = Boolean(m.online);
+    machineServerURL = m.server_url || "";
+    machineName = m.name || m.hostname || m.id.slice(0, 8);
     if (!fileTransferAllowed && activeFilesModal && activeFilesModal.machineId === id && activeFilesModal.browseAllowed) {
       closeFilesModal();
     }
     updateFileActions();
+    updateServerAction();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));
     content.replaceChildren(detail(m));

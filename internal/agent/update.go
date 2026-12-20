@@ -83,7 +83,7 @@ func (a *Agent) sendUpdateStatus(id string, status protocol.UpdateStatus) {
 }
 
 func (a *Agent) checkUpdate(ctx context.Context, id string) error {
-	base, err := httpBase(a.cfg.ServerURL)
+	base, err := httpBase(a.currentServerURL())
 	if err != nil {
 		return a.updateFailed(id, "", err)
 	}

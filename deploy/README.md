@@ -358,6 +358,19 @@ Use the HTTPS public URL when installing over Cloudflare Tunnel. `--binary`/
 `-Binary` installs a local build. `install-agent.sh --dry-run` prints the plan
 without changing anything.
 
+## Changing an agent's server address
+
+On an online machine's detail page, **Change server** switches the agent between
+the same Roost server's LAN and Cloudflare Tunnel URLs (`http(s)://` or
+`ws(s)://`). The agent preflights the target with its machine token
+(`GET /agent/probe`), saves `server-url.json` next to its log/status files, then
+reconnects; the setting survives restarts and overrides `-server`/
+`ROOST_SERVER`. Operators/admins can also call
+`PUT /api/machines/{id}/server-url` with `{"url":"https://roost.guiosoft.info"}`.
+Only point it at a trusted Roost server that accepts the machine token. See
+[`../docs/agent-server-address.md`](../docs/agent-server-address.md) and
+ADR-0022 for details and local recovery.
+
 On Linux, run the installer with `sudo` as the user that should own the
 terminal (or pass `--user NAME`). That user runs the agent and the terminal, so
 its `sudo` rights are available in the terminal. The installer reuses the token

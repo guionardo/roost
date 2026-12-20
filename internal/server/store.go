@@ -33,6 +33,7 @@ type Machine struct {
 	Arch                string                 `json:"arch,omitempty"`
 	Version             string                 `json:"version,omitempty"`
 	HardwareID          string                 `json:"hardware_id,omitempty"`
+	ServerURL           string                 `json:"server_url,omitempty"`
 	TerminalAllowed     bool                   `json:"terminal_allowed,omitempty"`
 	FileTransferAllowed bool                   `json:"file_transfer_allowed,omitempty"`
 	Created             int64                  `json:"created"`
@@ -323,10 +324,27 @@ func (s *Store) UpdateAgent(id string, reg protocol.Register) {
 		if reg.HardwareID != "" {
 			m.HardwareID = reg.HardwareID
 		}
+		if reg.ServerURL != "" {
+			m.ServerURL = reg.ServerURL
+		}
 		m.LastSeen = time.Now().Unix()
 		s.dirty = true
 		return
 	}
+}
+
+func (s *Store) SetMachineServerURL(id, serverURL string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range s.data.Machines {
+		if s.data.Machines[i].ID != id {
+			continue
+		}
+		s.data.Machines[i].ServerURL = serverURL
+		s.dirty = true
+		return true, s.saveLocked()
+	}
+	return false, nil
 }
 
 // SetUpdateStatus records the latest agent-reported update result without

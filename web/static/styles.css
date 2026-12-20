@@ -182,6 +182,7 @@ a.row:hover { background: var(--panel-2); }
 .roots-box .section-head { margin-bottom: 0; }
 .roots-textarea { width: 100%; min-height: 58px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: #0f1623; border: 1px solid var(--border); border-radius: 6px; padding: 8px; resize: vertical; }
 .roots-static { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.server-url { margin: 4px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 .file-upload { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .file-upload input[type="file"] { width: auto; max-width: 320px; padding: 4px; }
 .file-upload label.check { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--text); font-size: 13px; white-space: nowrap; }

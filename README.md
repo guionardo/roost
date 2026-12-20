@@ -7,6 +7,7 @@ cross-platform agents.
 - Live CPU, memory, uptime, and per-filesystem storage
 - On-demand process list with search and paging
 - Authenticated browser terminal (per-machine opt-in)
+- Remote agent server-address switching between LAN and tunnel URLs
 - Local single-admin login or OIDC SSO (Keycloak-compatible) with
   `admin`/`operator`/`viewer` roles and admin maintenance mode
 - Agent self-update with signed manifests, replay protection, failure reporting

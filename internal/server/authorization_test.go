@@ -85,6 +85,7 @@ func TestRouteAuthorizationMatrix(t *testing.T) {
 		{name: "create machine", method: http.MethodPost, path: "/api/machines", body: `{"name":"new-box"}`},
 		{name: "delete machine", method: http.MethodDelete, path: "/api/machines/{id}"},
 		{name: "patch machine", method: http.MethodPatch, path: "/api/machines/{id}", body: `{"terminal_allowed":true}`},
+		{name: "set server url", method: http.MethodPut, path: "/api/machines/{id}/server-url", body: `{"url":"https://example.com"}`},
 		{name: "regenerate token", method: http.MethodPost, path: "/api/machines/{id}/token"},
 		{name: "update machine", method: http.MethodPost, path: "/api/machines/{id}/update"},
 		{name: "update agents", method: http.MethodPost, path: "/api/agents/update"},

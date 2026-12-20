@@ -123,6 +123,12 @@ func (w *statusWriter) writeLocked() error {
 	return nil
 }
 
+func (w *statusWriter) SetServer(server string) {
+	w.update(func(s *RuntimeStatus) {
+		s.Server = server
+	})
+}
+
 func (w *statusWriter) SetConnected() {
 	now := time.Now().UnixNano()
 	w.update(func(s *RuntimeStatus) {
