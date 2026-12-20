@@ -121,6 +121,8 @@ type Hub struct {
 	pendingLogs    map[string]chan protocol.LogChunk
 	terminals      map[string]*terminal
 	machineTerm    map[string]string
+	fileChannels   map[string]chan protocol.Envelope
+	onAgentReset   func(string)
 	ringCap        int
 	onChange       func()
 }
@@ -137,8 +139,15 @@ func NewHub(ringCap int) *Hub {
 		pendingLogs:    map[string]chan protocol.LogChunk{},
 		terminals:      map[string]*terminal{},
 		machineTerm:    map[string]string{},
+		fileChannels:   map[string]chan protocol.Envelope{},
 		ringCap:        ringCap,
 	}
+}
+
+func (h *Hub) SetOnAgentReset(fn func(string)) {
+	h.mu.Lock()
+	h.onAgentReset = fn
+	h.mu.Unlock()
 }
 
 // SetOnChange installs a callback invoked after live state changes.
@@ -195,6 +204,7 @@ func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 		old.Close()
 	}
 	att, termSID := h.removeAgentTerminalLocked(machineID)
+	reset := h.onAgentReset
 	h.agents[machineID] = ac
 	st := h.state[machineID]
 	if st == nil {
@@ -205,6 +215,9 @@ func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 	st.LastSeen = time.Now()
 	h.mu.Unlock()
 	deliverAgentDisconnected(att, termSID)
+	if reset != nil {
+		reset(machineID)
+	}
 	h.notify()
 	return ac
 }
@@ -212,6 +225,8 @@ func (h *Hub) Register(machineID string, conn *websocket.Conn) *agentConn {
 func (h *Hub) Unregister(machineID string, ac *agentConn) {
 	var att *terminalAttachment
 	var termSID string
+	var reset func(string)
+	removed := false
 	h.mu.Lock()
 	if h.agents[machineID] == ac {
 		delete(h.agents, machineID)
@@ -220,9 +235,16 @@ func (h *Hub) Unregister(machineID string, ac *agentConn) {
 			st.LastSeen = time.Now()
 		}
 		att, termSID = h.removeAgentTerminalLocked(machineID)
+		reset = h.onAgentReset
+		removed = true
 	}
 	h.mu.Unlock()
-	deliverAgentDisconnected(att, termSID)
+	if removed {
+		deliverAgentDisconnected(att, termSID)
+		if reset != nil {
+			reset(machineID)
+		}
+	}
 	ac.Close()
 	h.notify()
 }

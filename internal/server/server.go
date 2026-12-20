@@ -44,6 +44,7 @@ type Server struct {
 	liveMu       sync.Mutex
 	liveSubs     map[chan struct{}]struct{}
 	conns        *connRegistry
+	files        *fileRegistry
 	mux          *http.ServeMux
 	upgrader     websocket.Upgrader
 }
@@ -57,6 +58,7 @@ func New(store *Store) *Server {
 		startedAt: time.Now(),
 		liveSubs:  map[chan struct{}]struct{}{},
 		conns:     newConnRegistry(),
+		files:     newFileRegistry(),
 		mux:       http.NewServeMux(),
 		upgrader: websocket.Upgrader{
 			ReadBufferSize:  4096,
@@ -65,6 +67,7 @@ func New(store *Store) *Server {
 	}
 	s.upgrader.CheckOrigin = s.allowedOrigin
 	s.Hub.SetOnChange(s.broadcastLive)
+	s.Hub.SetOnAgentReset(func(machineID string) { s.files.CancelMachine(machineID) })
 	s.routes()
 	return s
 }
@@ -140,6 +143,7 @@ func (s *Server) handleMaintenance(w http.ResponseWriter, r *http.Request) {
 	if enabled {
 		s.conns.CloseNonAdmin()
 		s.Hub.TerminateNonAdminTerminals()
+		s.files.CancelNonAdmin()
 	}
 	slog.Info("maintenance mode changed", "enabled", enabled, "by", usernameFrom(r.Context()))
 	writeJSON(w, http.StatusOK, map[string]bool{"maintenance": enabled})
@@ -179,18 +183,19 @@ func (s *Server) machineView(m Machine) protocol.MachineView {
 	latest := s.manifestVersion()
 	busy, sessionID := s.Hub.TerminalStatus(m.ID)
 	v := protocol.MachineView{
-		ID:                m.ID,
-		Name:              m.Name,
-		Hostname:          m.Hostname,
-		OS:                m.OS,
-		Arch:              m.Arch,
-		Version:           m.Version,
-		TerminalAllowed:   m.TerminalAllowed,
-		TerminalBusy:      busy,
-		TerminalSessionID: sessionID,
-		LastSeen:          m.LastSeen,
-		LatestVersion:     latest,
-		UpdateAvailable:   m.Version != "" && latest != "" && m.Version != latest,
+		ID:                  m.ID,
+		Name:                m.Name,
+		Hostname:            m.Hostname,
+		OS:                  m.OS,
+		Arch:                m.Arch,
+		Version:             m.Version,
+		TerminalAllowed:     m.TerminalAllowed,
+		TerminalBusy:        busy,
+		TerminalSessionID:   sessionID,
+		FileTransferAllowed: m.FileTransferAllowed,
+		LastSeen:            m.LastSeen,
+		LatestVersion:       latest,
+		UpdateAvailable:     m.Version != "" && latest != "" && m.Version != latest,
 	}
 	if m.Update != nil {
 		copy := *m.Update
@@ -231,24 +236,41 @@ func (s *Server) handleMachineGet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleMachinePatch(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var req struct {
-		TerminalAllowed *bool `json:"terminal_allowed"`
+		TerminalAllowed     *bool `json:"terminal_allowed"`
+		FileTransferAllowed *bool `json:"file_transfer_allowed"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
 		return
 	}
-	if req.TerminalAllowed == nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "terminal_allowed required"})
+	if req.TerminalAllowed == nil && req.FileTransferAllowed == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "terminal_allowed or file_transfer_allowed required"})
 		return
 	}
-	ok, err := s.Store.SetTerminalAllowed(id, *req.TerminalAllowed)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update failed"})
-		return
+	if req.TerminalAllowed != nil {
+		ok, err := s.Store.SetTerminalAllowed(id, *req.TerminalAllowed)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update failed"})
+			return
+		}
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+			return
+		}
 	}
-	if !ok {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
-		return
+	if req.FileTransferAllowed != nil {
+		ok, err := s.Store.SetFileTransferAllowed(id, *req.FileTransferAllowed)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "update failed"})
+			return
+		}
+		if !ok {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+			return
+		}
+		if !*req.FileTransferAllowed {
+			s.files.CancelMachine(id)
+		}
 	}
 	m, _ := s.Store.Machine(id)
 	writeJSON(w, http.StatusOK, s.machineView(m))
@@ -912,6 +934,8 @@ func (s *Server) agentReader(ac *agentConn) {
 			if protocol.Into(env, &te) == nil {
 				s.Hub.deliverTermExit(env.ID, te)
 			}
+		case protocol.TypeFileListResult, protocol.TypeFileStatResult, protocol.TypeFileDownloadMeta, protocol.TypeFileDownloadChunk, protocol.TypeFileAck, protocol.TypeFileUploadStaged, protocol.TypeFileDone, protocol.TypeFileError:
+			s.Hub.deliverFileEnvelope(env)
 		}
 	}
 }
