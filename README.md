@@ -16,6 +16,7 @@ cross-platform agents.
 - On-demand process list with search and paging
 - Authenticated browser terminal (per-machine opt-in)
 - Remote agent server-address switching between LAN and tunnel URLs
+- Built-in dashboard troubleshooting/help page (`#/help`) for agents, terminal, file transfer, SMART, server address, Windows accounts, and roles
 - Local single-admin login or OIDC SSO (Keycloak-compatible) with
   `admin`/`operator`/`viewer` roles and admin maintenance mode
 - Agent self-update with signed manifests, replay protection, failure reporting

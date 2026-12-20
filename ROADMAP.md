@@ -274,9 +274,10 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   poll (30m, 5 s timeout, no auto-install), per-drive health/temperature/wear/
   reallocated sectors in dashboard detail + `roost_smart_*` Prometheus gauges,
   and install/permission remediation in detail/log/`-status` (ADR-0021)
-- [-] Frontend troubleshooting/help page with setup instructions (for example,
-  read-only SMART device access for `smartctl`) and links from detail-page
-  remediation callouts
+- [x] Frontend troubleshooting/help page (`#/help` and `#/help/<topic>`)
+  with setup/permission guides for agents, terminal, file transfer, SMART,
+  server address, Windows accounts, and auth/roles, linked from detail/setup
+  surfaces ([#5](https://github.com/guionardo/roost/issues/5))
 - [x] Dashboard live updates over authenticated `/api/ws` refresh signal; 15 s
   polling fallback
 - [x] Process list search/pagination: agent-side name/user/PID filter, offset/limit

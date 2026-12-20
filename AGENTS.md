@@ -105,7 +105,8 @@ of the release path.
 
 ```bash
 make visual        # .visual/{01-login,02-list,02b-add-machine,02c-token,
-                   #          03-detail,04-processes,05-terminal}.png
+                   #          03-detail,04-processes,05-terminal,
+                   #          06-help,06b-help-smart}.png
 ```
 
 Override `BASE`, `ROOST_USER`, `ROOST_PASS`, `CDP`, or set `CHROME_PATH` to use

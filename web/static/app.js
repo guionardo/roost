@@ -350,6 +350,7 @@ function topbar() {
   if (authMode !== "oidc") {
     actions.append(h("button", { class: "ghost", onClick: openPassword }, "Password"));
   }
+  actions.append(h("a", { class: "topbar-link", href: "#/help" }, "Help"));
   actions.append(h("button", { class: "ghost", onClick: signOut }, "Sign out"));
   return h(
     "header",
@@ -654,6 +655,7 @@ function smartCard(smart) {
           { class: "notice smart-callout", role: "status" },
           smart.message ? h("p", {}, smart.message) : null,
           smart.remedy ? h("p", { class: "muted" }, "Fix: " + smart.remedy) : null,
+          h("p", { class: "help-callout-link" }, h("a", { class: "help-link", href: "#/help/smart" }, "SMART troubleshooting")),
         ),
       );
     }
@@ -1325,6 +1327,186 @@ async function checkAllAgentUpdates() {
   }
 }
 
+function helpInline(text) {
+  const nodes = [];
+  const pattern = /\*\*[^*]+\*\*|`[^`]+`/g;
+  let last = 0;
+  let match;
+  while ((match = pattern.exec(text))) {
+    if (match.index > last) nodes.push(text.slice(last, match.index));
+    const token = match[0];
+    if (token.startsWith("**")) nodes.push(h("strong", {}, token.slice(2, -2)));
+    else nodes.push(h("code", {}, token.slice(1, -1)));
+    last = match.index + token.length;
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+function helpBlock(block) {
+  switch (block.type) {
+    case "list":
+      return h("ul", { class: "help-list" }, ...block.items.map((item) => h("li", {}, ...helpInline(item))));
+    case "steps":
+      return h("ol", { class: "help-list help-steps" }, ...block.items.map((item) => h("li", {}, ...helpInline(item))));
+    case "code":
+      return h(
+        "div",
+        { class: "help-code" },
+        block.label ? h("div", { class: "help-code-label" }, block.label) : null,
+        h("pre", {}, h("code", {}, block.text)),
+      );
+    case "table":
+      return h(
+        "div",
+        { class: "help-table-wrap" },
+        h(
+          "table",
+          { class: "help-table" },
+          h("thead", {}, h("tr", {}, ...block.headers.map((header) => h("th", {}, ...helpInline(header))))),
+          h(
+            "tbody",
+            {},
+            ...block.rows.map((row) => h("tr", {}, ...row.map((cell) => h("td", {}, ...helpInline(cell))))),
+          ),
+        ),
+      );
+    case "callout":
+      return h("p", { class: "notice help-callout" }, ...helpInline(block.text));
+    default:
+      return h("p", {}, ...helpInline(block.text || ""));
+  }
+}
+
+let helpSectionsPromise = null;
+
+function loadHelpSections() {
+  if (!helpSectionsPromise) {
+    helpSectionsPromise = import("./help.js" + assetVersion)
+      .then((module) => module.helpSections)
+      .catch((error) => {
+        helpSectionsPromise = null;
+        throw error;
+      });
+  }
+  return helpSectionsPromise;
+}
+
+async function renderHelp(slug = "") {
+  stopPolling();
+  disconnectLive();
+  const generation = pollGeneration;
+  let sections;
+  try {
+    sections = await loadHelpSections();
+  } catch (error) {
+    if (generation !== pollGeneration) return;
+    render(
+      h(
+        "div",
+        {},
+        topbar(),
+        h(
+          "main",
+          { class: "page help-page" },
+          maintenanceBanner(),
+          h("a", { class: "back", href: "#/" }, "← Machines"),
+          h("h1", {}, "Help & troubleshooting"),
+          h("p", { class: "error" }, "Unable to load help: " + (error.message || String(error))),
+        ),
+      ),
+    );
+    return;
+  }
+  if (generation !== pollGeneration) return;
+  const active = sections.find((section) => section.slug === slug) || null;
+  const nav = h(
+    "nav",
+    { class: "help-nav card", "aria-label": "Help topics" },
+    h("a", { class: "help-nav-link" + (active ? "" : " active"), href: "#/help" }, "All topics"),
+    ...sections.map((section) =>
+      h(
+        "a",
+        {
+          class: "help-nav-link" + (section.slug === slug ? " active" : ""),
+          href: "#/help/" + section.slug,
+          "aria-current": section.slug === slug ? "page" : null,
+        },
+        section.title,
+      ),
+    ),
+  );
+  let article;
+  if (active) {
+    const index = sections.indexOf(active);
+    const prev = sections[index - 1];
+    const next = sections[index + 1];
+    article = h(
+      "article",
+      { class: "help-article card" },
+      h("p", { class: "help-kicker muted" }, "Help topic"),
+      h("h2", { class: "help-title" }, active.title),
+      h("p", { class: "help-summary muted" }, active.summary),
+      ...active.blocks.map(helpBlock),
+      h(
+        "nav",
+        { class: "help-pager", "aria-label": "Help topics pagination" },
+        prev
+          ? h("a", { class: "help-link", href: "#/help/" + prev.slug }, "← " + prev.title)
+          : h("a", { class: "help-link", href: "#/help" }, "← All topics"),
+        next ? h("a", { class: "help-link", href: "#/help/" + next.slug }, next.title + " →") : null,
+      ),
+    );
+  } else if (slug) {
+    article = h(
+      "article",
+      { class: "help-article card" },
+      h("p", { class: "help-kicker muted" }, "Help topic"),
+      h("h2", { class: "help-title" }, "Topic not found"),
+      h("p", {}, "No help topic named " + slug + "."),
+      h("p", {}, h("a", { class: "help-link", href: "#/help" }, "Back to all topics")),
+    );
+  } else {
+    article = h(
+      "article",
+      { class: "help-article card" },
+      h("h2", { class: "help-title" }, "Operator help & troubleshooting"),
+      h(
+        "p",
+        { class: "help-summary muted" },
+        "Short guides for installing agents, enabling terminal and file transfer, fixing SMART permissions, switching server addresses, Windows accounts, and sign-in roles.",
+      ),
+      h(
+        "div",
+        { class: "help-cards" },
+        ...sections.map((section) =>
+          h(
+            "a",
+            { class: "help-card", href: "#/help/" + section.slug },
+            h("h3", {}, section.title),
+            h("p", {}, section.summary),
+          ),
+        ),
+      ),
+    );
+  }
+  render(
+    h(
+      "div",
+      {},
+      topbar(),
+      h(
+        "main",
+        { class: "page help-page" },
+        maintenanceBanner(),
+        h("a", { class: "back", href: "#/" }, "← Machines"),
+        h("div", { class: "page-head" }, h("h1", {}, "Help & troubleshooting")),
+        h("div", { class: "help-layout" }, nav, article),
+      ),
+    ),
+  );
+}
+
 function renderList() {
   const content = h("div", { id: "content" }, h("p", { class: "muted" }, "Loading…"));
   const serverLine = h("p", { class: "muted" }, "");
@@ -1458,7 +1640,12 @@ function openTerminal(machineId, resumeToken = null) {
         "div",
         { class: "modal-head" },
         h("strong", {}, "Terminal"),
-        h("button", { class: "ghost", onClick: closeTerminal }, "Close"),
+        h(
+          "div",
+          { class: "modal-head-actions" },
+          h("a", { class: "help-link", href: "#/help/terminal" }, "Terminal help"),
+          h("button", { class: "ghost", onClick: closeTerminal }, "Close"),
+        ),
       ),
       h("div", { class: "modal-body" }),
     ),
@@ -1697,7 +1884,12 @@ function openFilesModal(machineId, browseAllowed = true) {
         "div",
         { class: "modal-head" },
         h("strong", {}, "Files"),
-        h("button", { class: "ghost", onClick: closeFilesModal }, "Close"),
+        h(
+          "div",
+          { class: "modal-head-actions" },
+          h("a", { class: "help-link", href: "#/help/files" }, "File transfer help"),
+          h("button", { class: "ghost", onClick: closeFilesModal }, "Close"),
+        ),
       ),
       h("div", { class: "modal-body files" }),
     ),
@@ -1738,7 +1930,8 @@ function openFilesModal(machineId, browseAllowed = true) {
   const disabledHint = h(
     "p",
     { class: "notice", hidden: browseAllowed },
-    "File transfer is disabled for this machine. Configure allowed roots here, then click Allow file transfer.",
+    "File transfer is disabled for this machine. Configure allowed roots here, then click Allow file transfer. ",
+    h("a", { class: "help-link", href: "#/help/files" }, "File transfer help"),
   );
   const rootsText = h("textarea", {
     class: "roots-textarea",
@@ -2389,9 +2582,14 @@ async function route() {
   const hash = location.hash || "#/";
   if (hash.startsWith("#/m/")) {
     renderDetail(decodeURIComponent(hash.slice(4)));
-  } else {
-    renderList();
+    return;
   }
+  const helpMatch = hash.match(/^#\/help(?:\/([^/?#]+))?\/?$/);
+  if (helpMatch) {
+    renderHelp(helpMatch[1] ? decodeURIComponent(helpMatch[1]) : "");
+    return;
+  }
+  renderList();
 }
 
 window.addEventListener("hashchange", route);

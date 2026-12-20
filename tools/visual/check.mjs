@@ -123,6 +123,30 @@ if (hasTerminalButton) {
   await page.screenshot({ path: `${out}/05-terminal.png` });
 }
 
+await page.evaluate(() => {
+  location.hash = "#/help";
+});
+await page.waitForSelector(".help-cards .help-card", { timeout: 15000 });
+await new Promise((resolve) => setTimeout(resolve, 300));
+try {
+  await page.screenshot({ path: `${out}/06-help.png`, fullPage: true });
+} catch {
+  await page.screenshot({ path: `${out}/06-help.png` });
+}
+const clickedSmartHelp = await page.evaluate(() => {
+  const card = Array.from(document.querySelectorAll(".help-card")).find((a) => a.textContent.includes("SMART storage"));
+  if (!card) return false;
+  card.click();
+  return true;
+});
+if (!clickedSmartHelp) throw new Error("help card for SMART storage missing");
+await page.waitForFunction(() => document.querySelector(".help-title")?.textContent === "SMART storage", { timeout: 15000 });
+try {
+  await page.screenshot({ path: `${out}/06b-help-smart.png`, fullPage: true });
+} catch {
+  await page.screenshot({ path: `${out}/06b-help-smart.png` });
+}
+
 await page.close();
 if (process.env.CHROME_PATH) {
   await browser.close();
