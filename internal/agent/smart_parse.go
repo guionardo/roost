@@ -143,6 +143,34 @@ func parseSmartDrive(device string, stdout []byte, exitCode int) (protocol.Smart
 	return d, nil
 }
 
+func smartctlErrorMessage(stdout []byte) string {
+	var raw struct {
+		Smartctl struct {
+			Messages []struct {
+				String   string `json:"string"`
+				Severity string `json:"severity"`
+			} `json:"messages"`
+		} `json:"smartctl"`
+	}
+	if json.Unmarshal(stdout, &raw) != nil {
+		return ""
+	}
+	fallback := ""
+	for _, m := range raw.Smartctl.Messages {
+		line := firstNonEmptyLine(m.String)
+		if line == "" {
+			continue
+		}
+		if strings.EqualFold(m.Severity, "error") || isSmartPermissionError([]byte(line)) {
+			return line
+		}
+		if fallback == "" {
+			fallback = line
+		}
+	}
+	return fallback
+}
+
 func isSmartPermissionError(output []byte) bool {
 	lower := strings.ToLower(string(output))
 	for _, marker := range []string{

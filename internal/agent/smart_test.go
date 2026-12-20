@@ -194,6 +194,107 @@ func TestSmartCollectorPermissionAndErrors(t *testing.T) {
 	})
 }
 
+func TestSmartCollectorPermissionWithParseableJSON(t *testing.T) {
+	t.Run("scan stderr permission with parseable devices", func(t *testing.T) {
+		c := newSmartCollector("", time.Hour, nil)
+		c.goos = "linux"
+		c.lookPath = func(string) (string, error) { return "/usr/bin/smartctl", nil }
+		c.run = func(context.Context, string, ...string) ([]byte, []byte, int, error) {
+			return []byte(`{"devices":[]}`), []byte("Permission denied"), 2, nil
+		}
+		report := c.Poll(context.Background())
+		if report.State != "permission_denied" || report.Remedy != smartPermissionRemedy("linux") {
+			t.Fatalf("report = %+v", report)
+		}
+		if !strings.Contains(report.Message, "Permission denied") {
+			t.Fatalf("message = %q", report.Message)
+		}
+	})
+
+	t.Run("scan JSON messages permission with parseable devices", func(t *testing.T) {
+		c := newSmartCollector("", time.Hour, nil)
+		c.goos = "linux"
+		c.lookPath = func(string) (string, error) { return "/usr/bin/smartctl", nil }
+		c.run = func(context.Context, string, ...string) ([]byte, []byte, int, error) {
+			return []byte(`{"smartctl":{"exit_status":2,"messages":[{"string":"Smartctl open device: /dev/sda failed: Permission denied","severity":"error"}]},"devices":[]}`), nil, 2, nil
+		}
+		report := c.Poll(context.Background())
+		if report.State != "permission_denied" || report.Remedy != smartPermissionRemedy("linux") {
+			t.Fatalf("report = %+v", report)
+		}
+		if !strings.Contains(report.Message, "Permission denied") {
+			t.Fatalf("message = %q", report.Message)
+		}
+	})
+
+	for _, tc := range []struct {
+		name    string
+		stdout  string
+		stderr  string
+		exit    int
+		message string
+	}{
+		{
+			name:    "drive stderr permission with parseable JSON",
+			stdout:  `{"model_name":"USB Disk","smart_status":{"passed":true}}`,
+			stderr:  "Permission denied",
+			exit:    2,
+			message: "Permission denied",
+		},
+		{
+			name:    "drive JSON messages permission with parseable JSON",
+			stdout:  `{"model_name":"USB Disk","smartctl":{"messages":[{"string":"Smartctl open device failed: Permission denied","severity":"error"}]}}`,
+			exit:    2,
+			message: "Permission denied",
+		},
+		{
+			name:    "drive JSON messages permission without model",
+			stdout:  `{"smartctl":{"messages":[{"string":"Smartctl open device failed: Permission denied","severity":"error"}]}}`,
+			exit:    2,
+			message: "Permission denied",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newSmartCollector("", time.Hour, nil)
+			c.goos = "linux"
+			c.lookPath = func(string) (string, error) { return "/usr/bin/smartctl", nil }
+			c.run = func(_ context.Context, _ string, args ...string) ([]byte, []byte, int, error) {
+				if slices.Contains(args, "--scan") {
+					return []byte(`{"devices":[{"name":"/dev/sda"}]}`), nil, 0, nil
+				}
+				return []byte(tc.stdout), []byte(tc.stderr), tc.exit, nil
+			}
+			report := c.Poll(context.Background())
+			if report.State != "permission_denied" || report.Remedy != smartPermissionRemedy("linux") || len(report.Drives) != 1 {
+				t.Fatalf("report = %+v", report)
+			}
+			d := report.Drives[0]
+			if d.Health != "unknown" || d.Error == "" || d.Remedy != smartPermissionRemedy("linux") {
+				t.Fatalf("drive = %+v", d)
+			}
+			if !strings.Contains(d.Error, tc.message) {
+				t.Fatalf("drive error = %q, want %q", d.Error, tc.message)
+			}
+		})
+	}
+}
+
+func TestSmartCollectorNonPermissionExitWithValidJSON(t *testing.T) {
+	c := newSmartCollector("", time.Hour, nil)
+	c.goos = "linux"
+	c.lookPath = func(string) (string, error) { return "/usr/bin/smartctl", nil }
+	c.run = func(_ context.Context, _ string, args ...string) ([]byte, []byte, int, error) {
+		if slices.Contains(args, "--scan") {
+			return []byte(`{"devices":[{"name":"/dev/sda"}]}`), nil, 0, nil
+		}
+		return []byte(smartATAFixture), nil, 2, nil
+	}
+	report := c.Poll(context.Background())
+	if report.State != "ok" || len(report.Drives) != 1 || report.Drives[0].Health != "passed" || report.Drives[0].Error != "" {
+		t.Fatalf("report = %+v", report)
+	}
+}
+
 func TestSmartCollectorRetriesWithoutType(t *testing.T) {
 	t.Run("retries once without -d", func(t *testing.T) {
 		var driveCalls [][]string

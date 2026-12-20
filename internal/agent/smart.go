@@ -199,14 +199,15 @@ func (c *smartCollector) Poll(ctx context.Context) protocol.SmartReport {
 	}
 
 	stdout, stderr, exitCode, runErr := c.runCommand(ctx, tool, "--scan", "-j")
+	combined := combineSmartOutput(stdout, stderr)
+	permission := isSmartPermissionError(combined)
 	devices, parseErr := parseSmartScan(stdout)
-	if runErr != nil || parseErr != nil {
-		combined := combineSmartOutput(stdout, stderr)
+	if permission || runErr != nil || parseErr != nil {
 		state, remedy := "error", smartDriveErrorRemedy
-		if isSmartPermissionError(combined) {
+		if permission {
 			state, remedy = "permission_denied", smartPermissionRemedy(c.goos)
 		}
-		detail := smartErrorText(stderr, runErr, parseErr, exitCode)
+		detail := smartErrorText(stdout, stderr, runErr, parseErr, exitCode)
 		return c.finish(protocol.SmartReport{
 			State:     state,
 			Message:   "smartctl --scan failed: " + detail,
@@ -272,25 +273,44 @@ func (c *smartCollector) Poll(ctx context.Context) protocol.SmartReport {
 }
 
 type smartAttempt struct {
-	stdout   []byte
-	stderr   []byte
-	exitCode int
-	err      error
-	parseErr error
-	drive    protocol.SmartDrive
+	stdout     []byte
+	stderr     []byte
+	exitCode   int
+	err        error
+	parseErr   error
+	drive      protocol.SmartDrive
+	permission bool
 }
 
 func (a smartAttempt) ok() bool { return a.err == nil && a.parseErr == nil }
 
-func (a smartAttempt) combined() []byte { return combineSmartOutput(a.stdout, a.stderr) }
-
 func (c *smartCollector) queryDrive(ctx context.Context, tool string, args []string) smartAttempt {
 	stdout, stderr, exitCode, err := c.runCommand(ctx, tool, args...)
-	attempt := smartAttempt{stdout: stdout, stderr: stderr, exitCode: exitCode, err: err}
+	attempt := smartAttempt{
+		stdout:     stdout,
+		stderr:     stderr,
+		exitCode:   exitCode,
+		err:        err,
+		permission: isSmartPermissionError(combineSmartOutput(stdout, stderr)),
+	}
 	if err == nil {
 		attempt.drive, attempt.parseErr = parseSmartDrive("", stdout, exitCode)
 	}
 	return attempt
+}
+
+func (c *smartCollector) failedDrive(device string, attempt smartAttempt) (protocol.SmartDrive, bool) {
+	drive := protocol.SmartDrive{
+		Device: device,
+		Health: "unknown",
+		Error:  smartErrorText(attempt.stdout, attempt.stderr, attempt.err, attempt.parseErr, attempt.exitCode),
+	}
+	if attempt.permission {
+		drive.Remedy = smartPermissionRemedy(c.goos)
+	} else {
+		drive.Remedy = smartDriveErrorRemedy
+	}
+	return drive, attempt.permission
 }
 
 func (c *smartCollector) pollDrive(ctx context.Context, tool string, d smartDevice) (protocol.SmartDrive, bool) {
@@ -300,31 +320,25 @@ func (c *smartCollector) pollDrive(ctx context.Context, tool string, d smartDevi
 	}
 	args = append(args, d.Name)
 	attempt := c.queryDrive(ctx, tool, args)
+	if attempt.permission {
+		return c.failedDrive(d.Name, attempt)
+	}
 	if attempt.ok() {
 		attempt.drive.Device = d.Name
 		return attempt.drive, false
 	}
-	permission := isSmartPermissionError(attempt.combined())
-	if d.Type != "" && attempt.err == nil && !permission {
+	if d.Type != "" && attempt.err == nil {
 		retry := c.queryDrive(ctx, tool, []string{"-j", "-a", d.Name})
+		if retry.permission {
+			return c.failedDrive(d.Name, retry)
+		}
 		if retry.ok() {
 			retry.drive.Device = d.Name
 			return retry.drive, false
 		}
 		attempt = retry
-		permission = isSmartPermissionError(attempt.combined())
 	}
-	drive := protocol.SmartDrive{
-		Device: d.Name,
-		Health: "unknown",
-		Error:  smartErrorText(attempt.stderr, attempt.err, attempt.parseErr, attempt.exitCode),
-	}
-	if permission {
-		drive.Remedy = smartPermissionRemedy(c.goos)
-	} else {
-		drive.Remedy = smartDriveErrorRemedy
-	}
-	return drive, permission
+	return c.failedDrive(d.Name, attempt)
 }
 
 func (c *smartCollector) finish(report protocol.SmartReport) protocol.SmartReport {
@@ -371,10 +385,13 @@ func combineSmartOutput(stdout, stderr []byte) []byte {
 	return append(out, stderr...)
 }
 
-func smartErrorText(stderr []byte, runErr, parseErr error, exitCode int) string {
+func smartErrorText(stdout, stderr []byte, runErr, parseErr error, exitCode int) string {
 	detail := firstNonEmptyLine(string(stderr))
+	msg := smartctlErrorMessage(stdout)
 	switch {
 	case detail != "":
+	case msg != "":
+		detail = msg
 	case runErr != nil:
 		detail = runErr.Error()
 	case parseErr != nil:
