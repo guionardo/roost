@@ -846,6 +846,16 @@ func (s *Server) MetricsHandler() http.Handler {
 		fmt.Fprintln(w, "# TYPE roost_uptime_seconds gauge")
 		fmt.Fprintln(w, "# TYPE roost_agent_uptime_seconds gauge")
 		fmt.Fprintln(w, "# TYPE roost_idle_seconds gauge")
+		fmt.Fprintln(w, "# HELP roost_smart_available Whether SMART polling reported ok (1) or missing tool/permission/error (0).")
+		fmt.Fprintln(w, "# TYPE roost_smart_available gauge")
+		fmt.Fprintln(w, "# HELP roost_smart_health Drive overall SMART health (1 passed, 0 failed; unknown omitted).")
+		fmt.Fprintln(w, "# TYPE roost_smart_health gauge")
+		fmt.Fprintln(w, "# HELP roost_smart_temperature_celsius Drive temperature in degrees Celsius.")
+		fmt.Fprintln(w, "# TYPE roost_smart_temperature_celsius gauge")
+		fmt.Fprintln(w, "# HELP roost_smart_wear_percent Drive wear percentage (0 new, 100 worn).")
+		fmt.Fprintln(w, "# TYPE roost_smart_wear_percent gauge")
+		fmt.Fprintln(w, "# HELP roost_smart_reallocated_sectors ATA reallocated sector count.")
+		fmt.Fprintln(w, "# TYPE roost_smart_reallocated_sectors gauge")
 
 		for _, m := range s.Store.Machines() {
 			labels := fmt.Sprintf(`machine=%q,name=%q,hostname=%q,os=%q`, m.ID, m.Name, m.Hostname, m.OS)
@@ -884,6 +894,31 @@ func (s *Server) MetricsHandler() http.Handler {
 			fmt.Fprintf(w, "roost_agent_uptime_seconds{%s} %d\n", labels, mm.AgentUptimeSeconds)
 			if st.Online && mm.IdleSeconds >= 0 {
 				fmt.Fprintf(w, "roost_idle_seconds{%s} %g\n", labels, mm.IdleSeconds)
+			}
+			if mm.Smart != nil {
+				available := 0
+				if mm.Smart.State == "ok" {
+					available = 1
+				}
+				fmt.Fprintf(w, "roost_smart_available{%s} %d\n", labels, available)
+				for _, d := range mm.Smart.Drives {
+					driveLabels := fmt.Sprintf("%s,device=%q,model=%q", labels, d.Device, d.Model)
+					switch d.Health {
+					case "passed":
+						fmt.Fprintf(w, "roost_smart_health{%s} 1\n", driveLabels)
+					case "failed":
+						fmt.Fprintf(w, "roost_smart_health{%s} 0\n", driveLabels)
+					}
+					if d.TemperatureC != nil {
+						fmt.Fprintf(w, "roost_smart_temperature_celsius{%s} %g\n", driveLabels, *d.TemperatureC)
+					}
+					if d.WearPercent != nil {
+						fmt.Fprintf(w, "roost_smart_wear_percent{%s} %g\n", driveLabels, *d.WearPercent)
+					}
+					if d.ReallocatedSectors != nil {
+						fmt.Fprintf(w, "roost_smart_reallocated_sectors{%s} %d\n", driveLabels, *d.ReallocatedSectors)
+					}
+				}
 			}
 		}
 	})

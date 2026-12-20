@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -173,6 +174,128 @@ func TestMetricsHandlerOmitsIdleWhenOffline(t *testing.T) {
 	if strings.Contains(body, `roost_idle_seconds{machine="`+offline.ID+`"`) {
 		t.Fatalf("offline idle metric must be omitted:\n%s", body)
 	}
+}
+
+func hasMetricLine(body, metric, substr string) bool {
+	for line := range strings.SplitSeq(body, "\n") {
+		if strings.HasPrefix(line, metric) && strings.Contains(line, substr) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestMetricsHandlerSmartGauges(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	srv := New(store)
+	srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{Smart: &protocol.SmartReport{
+		State:     "ok",
+		CheckedAt: 1,
+		Drives: []protocol.SmartDrive{
+			{
+				Device:             "/dev/sda",
+				Model:              "Samsung SSD 870",
+				Health:             "passed",
+				TemperatureC:       new(42.5),
+				WearPercent:        new(12.0),
+				ReallocatedSectors: new(uint64(8)),
+			},
+			{Device: "/dev/sdb", Health: "failed"},
+			{Device: "/dev/nvme0", Health: "unknown"},
+		},
+	}})
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	base := fmt.Sprintf(`machine="%s",name="box",hostname="",os=""`, m.ID)
+	for _, want := range []string{
+		"roost_smart_available{" + base + "} 1\n",
+		"roost_smart_health{" + base + `,device="/dev/sda",model="Samsung SSD 870"} 1` + "\n",
+		"roost_smart_health{" + base + `,device="/dev/sdb",model=""} 0` + "\n",
+		"roost_smart_temperature_celsius{" + base + `,device="/dev/sda",model="Samsung SSD 870"} 42.5` + "\n",
+		"roost_smart_wear_percent{" + base + `,device="/dev/sda",model="Samsung SSD 870"} 12` + "\n",
+		"roost_smart_reallocated_sectors{" + base + `,device="/dev/sda",model="Samsung SSD 870"} 8` + "\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing metric line %q:\n%s", want, body)
+		}
+	}
+	if hasMetricLine(body, "roost_smart_health", "/dev/nvme0") {
+		t.Errorf("unknown health should be omitted:\n%s", body)
+	}
+	for _, metric := range []string{"roost_smart_temperature_celsius", "roost_smart_wear_percent", "roost_smart_reallocated_sectors"} {
+		if hasMetricLine(body, metric, "/dev/sdb") {
+			t.Errorf("%s should be omitted for drive without values:\n%s", metric, body)
+		}
+	}
+}
+
+func TestMetricsHandlerSmartUnavailableAndNil(t *testing.T) {
+	t.Run("missing tool", func(t *testing.T) {
+		store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+		if err != nil {
+			t.Fatalf("OpenStore: %v", err)
+		}
+		m, _, _ := store.AddMachine("box")
+		srv := New(store)
+		srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{Smart: &protocol.SmartReport{State: "missing_tool", Message: "smartctl not found"}})
+
+		rec := httptest.NewRecorder()
+		srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		body := rec.Body.String()
+		base := fmt.Sprintf(`machine="%s",name="box",hostname="",os=""`, m.ID)
+		if !strings.Contains(body, "roost_smart_available{"+base+"} 0\n") {
+			t.Fatalf("missing unavailable gauge:\n%s", body)
+		}
+		if hasMetricLine(body, "roost_smart_health", "") {
+			t.Fatalf("no drive health sample expected:\n%s", body)
+		}
+	})
+
+	t.Run("nil report", func(t *testing.T) {
+		store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+		if err != nil {
+			t.Fatalf("OpenStore: %v", err)
+		}
+		m, _, _ := store.AddMachine("box")
+		srv := New(store)
+		srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{CPU: 1})
+
+		rec := httptest.NewRecorder()
+		srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		if hasMetricLine(rec.Body.String(), "roost_smart_", "") {
+			t.Fatalf("nil SMART report must emit no series:\n%s", rec.Body.String())
+		}
+	})
+
+	t.Run("partial ok", func(t *testing.T) {
+		store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+		if err != nil {
+			t.Fatalf("OpenStore: %v", err)
+		}
+		m, _, _ := store.AddMachine("box")
+		srv := New(store)
+		srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{Smart: &protocol.SmartReport{
+			State:  "ok",
+			Drives: []protocol.SmartDrive{{Device: "/dev/sda", Health: "passed"}, {Device: "/dev/sdb", Health: "unknown", Error: "permission denied"}},
+		}})
+
+		rec := httptest.NewRecorder()
+		srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		body := rec.Body.String()
+		base := fmt.Sprintf(`machine="%s",name="box",hostname="",os=""`, m.ID)
+		if !strings.Contains(body, "roost_smart_available{"+base+"} 1\n") {
+			t.Fatalf("partial ok should keep available=1:\n%s", body)
+		}
+	})
 }
 
 func TestMachineUpdateStatusAndAvailability(t *testing.T) {
