@@ -239,7 +239,11 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
 - [-] Windows: run the agent under a dedicated non-admin account (installer uses the installing user's limited token)
 - [x] Friendly terminal-busy state: `terminal_busy` in the machine view, disabled
   **Terminal busy** action, and live updates when sessions start/end
-- [-] Terminal reconnect/resume after a browser or network drop
+- [x] Terminal reconnect/resume after a browser or network drop: 2-minute
+  grace, 128 KiB in-memory byte-offset replay, per-session resume token +
+  `sessionStorage`/`terminal_session_id`, page-refresh **Resume terminal**,
+  explicit close endpoint, maintenance/JWT-expiry/agent-disconnect termination
+  (ADR-0007)
 - [-] Multiple terminal sessions per machine
 - [-] Agent file transfer: upload/download files between the dashboard and a
   host through the agent. Stream chunks over the authenticated relay, show

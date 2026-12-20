@@ -171,8 +171,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 - Maintenance mode is a persistent admin-only flag (`POST /api/maintenance`);
   while on, non-admin HTTP/WS get 503 `{"error":"maintenance mode"}`, open
   non-admin live/terminal WebSockets are closed (terminal sends `term_close` to
-  the agent), and admins are unaffected. Browser WebSockets also close at JWT
-  expiry through the same connection registry.
+  the agent and terminates detached non-admin terminal sessions too), and admins
+  are unaffected. Browser WebSockets also close at JWT expiry through the same
+  connection registry, and detached terminal sessions expire with the owner JWT.
 - `/healthz`, `/api/auth/config` and `/download/...` are unauthenticated; local
   login failures and OIDC login/callback attempts are limited to 5 per minute per
   client IP and persisted across restarts. Origin is checked on state-changing
@@ -187,10 +188,16 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   `unknown`) in the list and detail page, and an agent log table. Live updates
   arrive over an authenticated `/api/ws` refresh signal, with a 15-second poll
   as fallback.
-- Terminal is a PTY relay on Linux/macOS and ConPTY on Windows 10 1809+,
-  live-only, one session per machine; each machine must have `terminal_allowed`
-  enabled (default off) and the dashboard shows **Terminal busy** while a session
-  is active (ADR-0007).
+- Terminal is a PTY relay on Linux/macOS and ConPTY on Windows 10 1809+;
+  one session per machine, each machine requires `terminal_allowed` (default
+  off) and the dashboard shows **Terminal busy** / **Resume terminal** while a
+  session is active (ADR-0007). Browser WS drops keep the PTY for a 2-minute
+  grace with a 128 KiB in-memory byte-offset replay buffer; `term_ready`
+  carries a 32-byte random resume token, and tab-scoped `sessionStorage` +
+  `terminal_session_id` drive auto-reconnect or page-refresh resume. Explicit
+  Close uses `term_close` or `POST /api/machines/{id}/terminal/close`;
+  maintenance, JWT expiry, agent disconnect, PTY exit and grace expiry
+  terminate sessions (including detached non-admin sessions).
 - Process lists are on demand: the agent filters by name, user, or PID before
   applying offset/limit; the dashboard has a search box and **Load more**.
 - Agent event logs are JSONL with size rotation (2 MiB × 3) under the service
@@ -252,7 +259,7 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 | [0004](./docs/adr/0004-ephemeral-metrics-grafana-history.md) | Ephemeral metrics; Grafana owns history | Accepted |
 | [0005](./docs/adr/0005-auth-users-and-machine-tokens.md) | Local/OIDC auth, roles, maintenance; per-machine tokens | Accepted |
 | [0006](./docs/adr/0006-embedded-vue-dashboard.md) | Embedded Vue dashboard | Superseded by 0013 |
-| [0007](./docs/adr/0007-terminal-relay.md) | PTY/ConPTY terminal relay, live-only, operator/admin only | Accepted |
+| [0007](./docs/adr/0007-terminal-relay.md) | PTY/ConPTY terminal relay with bounded resume, operator/admin only | Accepted |
 | [0008](./docs/adr/0008-low-spec-target.md) | Low-spec (NanoPi NEO Air) contract | Accepted |
 | [0009](./docs/adr/0009-tls-termination.md) | LAN HTTP + Cloudflare Tunnel for WAN | Accepted |
 | [0010](./docs/adr/0010-activity-detection.md) | Best-effort activity detection | Accepted |
@@ -287,7 +294,9 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
 - P2: server self-metrics and multi-filesystem storage shipped in `v0.0.10-test`;
   process search/pagination in `v0.0.12-test`; server-triggered update checks in
   `v0.0.14-test`; update-status acknowledgments in `v0.0.17-test`; live
-  dashboard refresh in `v0.0.15-test`; terminal-busy state in `v0.0.18-test`;
+  dashboard refresh in `v0.0.15-test`; terminal-busy state in `v0.0.18-test` and
+  bounded terminal reconnect/resume (2-minute grace, 128 KiB replay, resume
+  token, explicit close endpoint; ADR-0007) in the SMART follow-up release;
   update replay protection in `v0.0.19-test`; rotating agent logs and table
   viewer in `v0.0.20-test`; stable/beta update channels and a 500 ms process CPU
   window in `v0.0.22-test`; Windows ConPTY in `v0.0.23-test`; `/metrics`,
