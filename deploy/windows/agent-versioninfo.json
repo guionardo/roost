@@ -1,0 +1,19 @@
+{
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "info": {
+          "0409": {
+            "Comments": "Connects outbound to a Roost server to report metrics and user activity, self-update, and provide remote terminal access.",
+            "CompanyName": "Guiosoft",
+            "FileDescription": "Roost host monitoring and remote-access agent",
+            "InternalName": "roost-agent",
+            "LegalCopyright": "Copyright © 2026 Guionardo Furlan",
+            "OriginalFilename": "roost-agent.exe",
+            "ProductName": "Roost Agent"
+          }
+        }
+      }
+    }
+  }
+}

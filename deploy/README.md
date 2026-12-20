@@ -173,9 +173,17 @@ Builds, into `dist/`:
 - `roost-agent_linux_amd64`, `roost-agent_linux_armv7`
 - `roost-agent_darwin_arm64`, `roost-agent_darwin_amd64`
 - `roost-agent_windows_amd64.exe`
+- `roost-agent-idle_windows_amd64.exe` (Windows GUI-subsystem idle helper)
 - `install-agent.sh`, `install-agent.ps1`
 - `manifest.json` (version + SHA-256 per agent, Ed25519 signature)
 - `SHA256SUMS`
+
+Windows executables embed File Properties (`RT_VERSION`): product name
+(`Roost Agent` / `Roost Agent Idle Helper`), description of what the process
+does, company (`Guiosoft`), copyright, original filename, and the release
+`ProductVersion` plus numeric `FileVersion`. The values come from
+`deploy/windows/*-versioninfo.json` plus `VERSION` at release time (generated
+with pinned `go-winres`; no `.syso` is committed).
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, builds and signs the
 manifest, attests the build provenance, and publishes `dist/*` to the GitHub
@@ -228,6 +236,7 @@ The server serves these from `-agents-dir` (default `agents`):
 - `/download/install-agent.ps1`
 - `/download/agent/manifest.json`
 - `/download/agent/<os>/<arch>` → `roost-agent_<os>_<arch>[.exe]`
+- `/download/agent-idle/windows/amd64` → `roost-agent-idle_windows_amd64.exe`
 
 `make release` copies both scripts and generates `manifest.json` in `dist/`; put
 the agent binaries, scripts and manifest in the server's agents directory.

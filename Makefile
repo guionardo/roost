@@ -9,6 +9,8 @@ WINDOWS_SIGN_CMD ?=
 LDFLAGS := -s -w -X main.version=$(VERSION)
 XTERM_VERSION ?= 6.0.0
 FIT_VERSION ?= 0.11.0
+GO_WINRES_VERSION ?= v0.3.1
+WIN_FILE_VERSION := $(shell printf '%s' "$(VERSION)" | sed 's/^v//; s/-.*//' | awk -F. '{printf "%d.%d.%d.%d", $$1+0, $$2+0, $$3+0, $$4+0}')
 GOLANGCI_LINT_VERSION ?= v2.14.0
 GOVULNCHECK_VERSION ?= v1.11.0
 GOLANGCI_LINT := $(GO) run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
@@ -68,7 +70,11 @@ release:        ## Cross-build release binaries + SHA256SUMS into dist/
 	GOOS=linux GOARCH=arm GOARM=7 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_linux_armv7 ./cmd/agent
 	GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_arm64 ./cmd/agent
 	GOOS=darwin GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_darwin_amd64 ./cmd/agent
-	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_windows_amd64.exe ./cmd/agent
+	@set -e; \
+	trap 'rm -f cmd/agent/rsrc_windows_amd64.syso cmd/agent-idle/rsrc_windows_amd64.syso' EXIT; \
+	$(GO) run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/windows/agent-versioninfo.json --out cmd/agent/rsrc --arch amd64 --product-version "$(VERSION)" --file-version "$(WIN_FILE_VERSION)"; \
+	$(GO) run github.com/tc-hib/go-winres@$(GO_WINRES_VERSION) make --in deploy/windows/helper-versioninfo.json --out cmd/agent-idle/rsrc --arch amd64 --product-version "$(VERSION)" --file-version "$(WIN_FILE_VERSION)"; \
+	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="$(LDFLAGS)" -o $(DIST)/roost-agent_windows_amd64.exe ./cmd/agent; \
 	GOOS=windows GOARCH=amd64 $(GO) build -trimpath -ldflags="-s -w -H=windowsgui" -o $(DIST)/roost-agent-idle_windows_amd64.exe ./cmd/agent-idle
 	@if [ -n "$(WINDOWS_SIGN_CMD)" ]; then $(WINDOWS_SIGN_CMD) "$(DIST)/roost-agent_windows_amd64.exe"; fi
 	cp deploy/install-agent.sh deploy/install-agent.ps1 $(DIST)/

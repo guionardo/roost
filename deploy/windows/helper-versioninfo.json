@@ -1,0 +1,19 @@
+{
+  "RT_VERSION": {
+    "#1": {
+      "0000": {
+        "info": {
+          "0409": {
+            "Comments": "Reports interactive-session keyboard and mouse idle time to the Roost Agent.",
+            "CompanyName": "Guiosoft",
+            "FileDescription": "Roost Agent interactive-session idle helper",
+            "InternalName": "roost-agent-idle",
+            "LegalCopyright": "Copyright © 2026 Guionardo Furlan",
+            "OriginalFilename": "roost-agent-idle.exe",
+            "ProductName": "Roost Agent Idle Helper"
+          }
+        }
+      }
+    }
+  }
+}
