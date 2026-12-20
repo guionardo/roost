@@ -47,6 +47,13 @@ func (h *Hub) SendWait(ctx context.Context, machineID string, msg []byte) error 
 		return ErrAgentOffline
 	}
 	select {
+	case <-ac.done:
+		return ErrAgentOffline
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+	}
+	select {
 	case ac.send <- msg:
 		return nil
 	case <-ac.done:

@@ -35,6 +35,9 @@ func newAuthTestServer(t *testing.T) authTestServer {
 	if _, err := store.SetTerminalAllowed(m.ID, true); err != nil {
 		t.Fatalf("SetTerminalAllowed: %v", err)
 	}
+	if _, err := store.SetFileTransferAllowed(m.ID, true); err != nil {
+		t.Fatalf("SetFileTransferAllowed: %v", err)
+	}
 	srv := New(store)
 	setMachineState(srv.Hub, m.ID, true, protocol.Metrics{})
 	return authTestServer{srv: srv, machineID: m.ID}
@@ -87,6 +90,10 @@ func TestRouteAuthorizationMatrix(t *testing.T) {
 		{name: "update agents", method: http.MethodPost, path: "/api/agents/update"},
 		{name: "terminal ws", method: http.MethodGet, path: "/api/machines/{id}/terminal"},
 		{name: "terminal close", method: http.MethodPost, path: "/api/machines/{id}/terminal/close", body: `{"token":"x"}`},
+		{name: "files list", method: http.MethodGet, path: "/api/machines/{id}/files"},
+		{name: "file stat", method: http.MethodGet, path: "/api/machines/{id}/files/stat?path=x"},
+		{name: "file download", method: http.MethodGet, path: "/api/machines/{id}/files/download?path=x"},
+		{name: "file upload", method: http.MethodPut, path: "/api/machines/{id}/files/upload?dir=x&name=a", body: `hello`},
 	}
 
 	for _, route := range routes {

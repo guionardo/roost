@@ -118,6 +118,10 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/agents/update", operate(http.HandlerFunc(s.handleAgentsUpdate)))
 	s.mux.Handle("GET /api/machines/{id}/terminal", operate(http.HandlerFunc(s.handleTerminal)))
 	s.mux.Handle("POST /api/machines/{id}/terminal/close", operate(http.HandlerFunc(s.handleTerminalClose)))
+	s.mux.Handle("GET /api/machines/{id}/files", operate(http.HandlerFunc(s.handleFileList)))
+	s.mux.Handle("GET /api/machines/{id}/files/stat", operate(http.HandlerFunc(s.handleFileStat)))
+	s.mux.Handle("GET /api/machines/{id}/files/download", operate(http.HandlerFunc(s.handleFileDownload)))
+	s.mux.Handle("PUT /api/machines/{id}/files/upload", operate(http.HandlerFunc(s.handleFileUpload)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
 	static, err := fs.Sub(web.FS, "static")
