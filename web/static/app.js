@@ -1,3 +1,5 @@
+import { createSha256 } from "./sha256.js";
+
 const app = document.getElementById("app");
 
 class AuthError extends Error {}
@@ -57,6 +59,14 @@ const api = {
       method: "PATCH",
       body: JSON.stringify({ terminal_allowed: allowed }),
     }),
+  setFileTransferAllowed: (id, allowed) =>
+    request("/api/machines/" + encodeURIComponent(id), {
+      method: "PATCH",
+      body: JSON.stringify({ file_transfer_allowed: allowed }),
+    }),
+  fileList: (id, path = "") =>
+    request("/api/machines/" + encodeURIComponent(id) + "/files" + (path ? "?path=" + encodeURIComponent(path) : "")),
+  fileStat: (id, path) => request("/api/machines/" + encodeURIComponent(id) + "/files/stat?path=" + encodeURIComponent(path)),
   closeTerminalSession: (id, token) =>
     request("/api/machines/" + encodeURIComponent(id) + "/terminal/close", {
       method: "POST",
@@ -1560,6 +1570,404 @@ function openTerminal(machineId, resumeToken = null) {
   term.focus();
 }
 
+let activeFilesModal = null;
+
+function closeFilesModal() {
+  const state = activeFilesModal;
+  if (!state) return;
+  activeFilesModal = null;
+  state.closed = true;
+  if (state.downloadController) {
+    try {
+      state.downloadController.abort();
+    } catch {}
+    state.downloadController = null;
+  }
+  if (state.uploadXhr) {
+    try {
+      state.uploadXhr.abort();
+    } catch {}
+    state.uploadXhr = null;
+  }
+  state.modal.remove();
+}
+
+function openFilesModal(machineId) {
+  closeFilesModal();
+  const modal = h(
+    "div",
+    { class: "modal" },
+    h(
+      "div",
+      { class: "modal-panel files" },
+      h(
+        "div",
+        { class: "modal-head" },
+        h("strong", {}, "Files"),
+        h("button", { class: "ghost", onClick: closeFilesModal }, "Close"),
+      ),
+      h("div", { class: "modal-body files" }),
+    ),
+  );
+  document.body.append(modal);
+  const body = modal.querySelector(".modal-body");
+
+  const pathLabel = h("span", { class: "file-path muted" }, "Roots");
+  const upBtn = h("button", { class: "ghost", onClick: () => navigateUp() }, "Up");
+  const refreshBtn = h("button", { class: "ghost", onClick: () => loadList(state.path) }, "Refresh");
+  const toolbar = h("div", { class: "file-toolbar" }, upBtn, refreshBtn, pathLabel);
+
+  const fileInput = h("input", {
+    type: "file",
+    onChange: (event) => {
+      state.uploadFile = event.target.files && event.target.files[0] ? event.target.files[0] : null;
+      updateControls();
+    },
+  });
+  const overwriteInput = h("input", { type: "checkbox" });
+  const uploadBtn = h("button", { class: "ghost", onClick: () => startUpload() }, "Upload");
+  const uploadBox = h(
+    "div",
+    { class: "file-upload" },
+    h("span", { class: "muted" }, "Upload"),
+    fileInput,
+    h("label", { class: "check" }, overwriteInput, " Overwrite"),
+    uploadBtn,
+  );
+
+  const progressBar = h("div", { class: "progress-bar" });
+  const progress = h("div", { class: "progress", hidden: true }, progressBar);
+  const cancelOpBtn = h("button", { class: "ghost warning", onClick: () => cancelOperation() }, "Cancel");
+  const statusLine = h("div", { class: "file-status", role: "status" });
+  const listBox = h("div", { class: "files-list" });
+  body.replaceChildren(toolbar, uploadBox, h("div", { class: "file-progress-row" }, progress, cancelOpBtn), statusLine, listBox);
+
+  const state = {
+    machineId,
+    modal,
+    path: "",
+    list: null,
+    loading: false,
+    closed: false,
+    uploadFile: null,
+    uploadXhr: null,
+    uploading: false,
+    downloadController: null,
+    downloading: false,
+    progressValue: 0,
+  };
+  activeFilesModal = state;
+
+  function setStatus(text, isError = false) {
+    statusLine.textContent = text || "";
+    statusLine.className = "file-status" + (isError ? " error" : "");
+  }
+
+  function setProgress(value, visible) {
+    state.progressValue = Math.max(0, Math.min(1, Number(value) || 0));
+    progressBar.style.width = `${Math.round(state.progressValue * 100)}%`;
+    progress.hidden = !visible;
+  }
+
+  function updateControls() {
+    const busy = state.uploading || state.downloading;
+    uploadBox.hidden = state.path === "";
+    uploadBox.style.display = state.path === "" ? "none" : "";
+    fileInput.disabled = busy;
+    overwriteInput.disabled = busy;
+    uploadBtn.disabled = busy || !state.uploadFile;
+    cancelOpBtn.hidden = !busy;
+    progress.hidden = !busy;
+    upBtn.disabled = busy || state.path === "";
+    refreshBtn.disabled = busy || state.loading;
+    listBox.querySelectorAll(".file-download").forEach((btn) => {
+      btn.disabled = busy;
+    });
+  }
+
+  function navigateUp() {
+    if (state.uploading || state.downloading) return;
+    const parent = state.list && state.list.parent ? state.list.parent : "";
+    loadList(parent);
+  }
+
+  function cancelOperation() {
+    if (state.uploadXhr) {
+      try {
+        state.uploadXhr.abort();
+      } catch {}
+    }
+    if (state.downloadController) {
+      try {
+        state.downloadController.abort();
+      } catch {}
+    }
+  }
+
+  function showStat(entry) {
+    if (state.uploading || state.downloading) return;
+    setStatus(`Checking ${entry.name}…`);
+    api
+      .fileStat(machineId, entry.path)
+      .then((st) => {
+        if (state.closed) return;
+        const size = st.is_dir ? "directory" : fmtBytes(st.size || 0);
+        const modified = st.modified ? new Date(st.modified * 1000).toLocaleString() : "—";
+        setStatus(
+          `${st.name || entry.name} · ${size} · ${modified}${st.is_symlink ? " · symlink" : ""} · ${st.path || entry.path}`,
+        );
+      })
+      .catch((error) => {
+        if (!state.closed) setStatus(error.message || String(error), true);
+      });
+  }
+
+  function downloadEntry(entry) {
+    if (state.uploading || state.downloading) return;
+    const controller = new AbortController();
+    state.downloadController = controller;
+    state.downloading = true;
+    setProgress(0, true);
+    setStatus(`Downloading ${entry.name}…`);
+    updateControls();
+
+    const run = async () => {
+      try {
+        const url = `/api/machines/${encodeURIComponent(machineId)}/files/download?path=${encodeURIComponent(entry.path)}`;
+        const response = await fetch(url, { credentials: "same-origin", signal: controller.signal });
+        if (!response.ok) {
+          let message = `download failed (${response.status})`;
+          try {
+            const body = await response.json();
+            if (body.error) message = body.error;
+          } catch {}
+          throw new Error(message);
+        }
+        const expected = (response.headers.get("X-Roost-SHA256") || "").toLowerCase();
+        if (!/^[0-9a-f]{64}$/.test(expected)) throw new Error("missing checksum header");
+        const total = Number(response.headers.get("Content-Length")) || 0;
+        const hasher = createSha256();
+        const chunks = [];
+        let received = 0;
+        const reader = response.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || !value.byteLength) continue;
+          chunks.push(value);
+          hasher.update(value);
+          received += value.byteLength;
+          if (total > 0) {
+            const fraction = received / total;
+            setProgress(fraction, true);
+            setStatus(`Downloading ${entry.name} · ${Math.round(fraction * 100)}%`);
+          }
+        }
+        const actual = hasher.hex();
+        if (actual !== expected) throw new Error("checksum mismatch");
+        const blob = new Blob(chunks, { type: "application/octet-stream" });
+        const objectUrl = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = entry.name;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        if (!state.closed) {
+          setStatus(`Downloaded ${fmtBytes(received)} · checksum verified (${actual.slice(0, 16)}…)`);
+        }
+      } catch (error) {
+        if (state.closed) return;
+        if (error && error.name === "AbortError") setStatus("Download canceled");
+        else setStatus((error && error.message) || String(error), true);
+      } finally {
+        if (state.downloadController === controller) state.downloadController = null;
+        state.downloading = false;
+        setProgress(0, false);
+        updateControls();
+      }
+    };
+    run();
+  }
+
+  function renderList() {
+    if (!state.list) {
+      listBox.replaceChildren(h("p", { class: "muted" }, state.loading ? "Loading…" : ""));
+      return;
+    }
+    const list = state.list;
+    if (state.path === "") {
+      const roots = Array.isArray(list.roots) ? list.roots : [];
+      listBox.replaceChildren(
+        roots.length
+          ? h(
+              "div",
+              { class: "file-roots" },
+              ...roots.map((root) =>
+                h(
+                  "button",
+                  {
+                    class: "ghost file-root",
+                    onClick: () => {
+                      if (!state.uploading && !state.downloading) loadList(root);
+                    },
+                  },
+                  root,
+                ),
+              ),
+            )
+          : h("p", { class: "muted" }, "No transfer roots configured for this agent."),
+        h(
+          "p",
+          { class: "muted" },
+          `Max file size ${fmtBytes(list.max_bytes || 0)} · paths use ${JSON.stringify(list.separator || "/")}`,
+        ),
+      );
+      return;
+    }
+    const entries = Array.isArray(list.entries) ? list.entries : [];
+    if (!entries.length) {
+      listBox.replaceChildren(h("p", { class: "muted" }, "Empty directory"));
+      return;
+    }
+    const rows = entries.map((entry) =>
+      h(
+        "div",
+        { class: "filerow", title: entry.path },
+        h(
+          "span",
+          {},
+          h(
+            "button",
+            {
+              class: "file-name",
+              title: entry.path,
+              onClick: () => {
+                if (state.uploading || state.downloading) return;
+                if (entry.is_dir) loadList(entry.path);
+                else showStat(entry);
+              },
+            },
+            `${entry.name}${entry.is_symlink ? " ↗" : ""}${entry.is_dir ? "/" : ""}`,
+          ),
+        ),
+        h("span", { class: "num" }, entry.is_dir ? "—" : fmtBytes(entry.size || 0)),
+        h("span", { class: "muted" }, entry.modified ? new Date(entry.modified * 1000).toLocaleString() : "—"),
+        h(
+          "span",
+          { class: "file-actions" },
+          !entry.is_dir
+            ? h("button", { class: "ghost file-download", disabled: state.uploading || state.downloading, onClick: () => downloadEntry(entry) }, "Download")
+            : null,
+        ),
+      ),
+    );
+    listBox.replaceChildren(
+      h(
+        "div",
+        { class: "files-table-wrap" },
+        h(
+          "div",
+          { class: "filerow head" },
+          h("span", {}, "Name"),
+          h("span", { class: "num" }, "Size"),
+          h("span", {}, "Modified"),
+          h("span", {}, ""),
+        ),
+        ...rows,
+      ),
+    );
+  }
+
+  async function loadList(path, keepStatus = false) {
+    if (state.loading || state.uploading || state.downloading) return;
+    state.loading = true;
+    if (!keepStatus) setStatus("");
+    updateControls();
+    try {
+      const list = await api.fileList(machineId, path || "");
+      if (state.closed) return;
+      state.list = list;
+      state.path = list.path || "";
+      pathLabel.textContent = state.path || "Roots";
+      listBox.replaceChildren();
+      renderList();
+      if (!keepStatus) setStatus("");
+    } catch (error) {
+      if (state.closed) return;
+      setStatus((error && error.message) || String(error), true);
+      state.list = null;
+      renderList();
+    } finally {
+      state.loading = false;
+      updateControls();
+    }
+  }
+
+  function startUpload() {
+    if (state.path === "" || !state.uploadFile || state.uploading || state.downloading) return;
+    const file = state.uploadFile;
+    const query = new URLSearchParams({
+      dir: state.path,
+      name: file.name,
+      overwrite: overwriteInput.checked ? "true" : "false",
+    });
+    const url = `/api/machines/${encodeURIComponent(machineId)}/files/upload?${query.toString()}`;
+    const xhr = new XMLHttpRequest();
+    state.uploadXhr = xhr;
+    state.uploading = true;
+    setProgress(0, true);
+    setStatus(`Uploading ${file.name}…`);
+    updateControls();
+
+    const finish = () => {
+      if (state.uploadXhr === xhr) state.uploadXhr = null;
+      state.uploading = false;
+      setProgress(0, false);
+      updateControls();
+    };
+    xhr.open("PUT", url);
+    xhr.upload.onprogress = (event) => {
+      if (state.closed || !event.lengthComputable || !event.total) return;
+      const fraction = event.loaded / event.total;
+      setProgress(fraction, true);
+      setStatus(`Uploading ${file.name} · ${Math.round(fraction * 100)}%`);
+    };
+    xhr.onload = () => {
+      let body = null;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {}
+      if (state.closed) return;
+      if (xhr.status >= 200 && xhr.status < 300 && body) {
+        setStatus(`Uploaded ${fmtBytes(body.size || 0)} · SHA-256 ${String(body.sha256 || "").slice(0, 16)}…`);
+        state.uploadFile = null;
+        fileInput.value = "";
+        finish();
+        loadList(state.path, true);
+        return;
+      }
+      setStatus((body && body.error) || `Upload failed (${xhr.status})`, true);
+      finish();
+    };
+    xhr.onerror = () => {
+      if (state.closed) return;
+      setStatus("Upload failed: network error", true);
+      finish();
+    };
+    xhr.onabort = () => {
+      finish();
+      if (!state.closed) setStatus("Upload canceled");
+    };
+    xhr.send(file);
+  }
+
+  updateControls();
+  renderList();
+  loadList("");
+}
+
 function renderDetail(id) {
   if (processState.machineId !== id) {
     processState = {
@@ -1583,6 +1991,38 @@ function renderDetail(id) {
   let terminalAllowed = false;
   let terminalBusy = false;
   let terminalSessionId = "";
+  let fileTransferAllowed = false;
+  let machineOnline = false;
+  const filesButton = h(
+    "button",
+    {
+      onClick: () => {
+        if (fileTransferAllowed && machineOnline) openFilesModal(id);
+      },
+    },
+    "Browse files",
+  );
+  const allowFilesButton = h("button", { onClick: toggleFileTransfer }, "Allow file transfer");
+  function updateFileActions() {
+    filesButton.disabled = !fileTransferAllowed || !machineOnline;
+    filesButton.title = !fileTransferAllowed
+      ? "File transfer is disabled for this machine"
+      : !machineOnline
+        ? "Machine offline"
+        : "";
+    filesButton.textContent = !fileTransferAllowed ? "File transfer disabled" : "Browse files";
+    allowFilesButton.textContent = fileTransferAllowed ? "Disable file transfer" : "Allow file transfer";
+  }
+  async function toggleFileTransfer() {
+    try {
+      const updated = await api.setFileTransferAllowed(id, !fileTransferAllowed);
+      fileTransferAllowed = Boolean(updated.file_transfer_allowed);
+      if (!fileTransferAllowed) closeFilesModal();
+      updateFileActions();
+    } catch (error) {
+      showError(error.message);
+    }
+  }
   const terminalButton = h(
     "button",
     {
@@ -1603,7 +2043,9 @@ function renderDetail(id) {
   );
   const allowButton = h("button", { onClick: toggleTerminal }, "Allow terminal");
   terminalButton.disabled = true;
+  filesButton.disabled = true;
   updateTerminalActions();
+  updateFileActions();
 
   function updateTerminalActions() {
     const stored = loadTerminalSession(id);
@@ -1657,6 +2099,8 @@ function renderDetail(id) {
             { class: "actions" },
             canManageMachines() ? terminalButton : null,
             canManageMachines() ? allowButton : null,
+            canManageMachines() ? filesButton : null,
+            canManageMachines() ? allowFilesButton : null,
             canManageMachines() ? h("button", { onClick: () => checkAgentUpdate(id) }, "Check update") : null,
             canManageMachines() ? h("button", { onClick: () => regenerateMachineToken(id) }, "Regenerate token") : null,
             canManageMachines() ? h("button", { class: "danger", onClick: () => removeMachine(id) }, "Delete") : null,
@@ -1684,6 +2128,10 @@ function renderDetail(id) {
       }
     }
     updateTerminalActions();
+    fileTransferAllowed = Boolean(m.file_transfer_allowed);
+    machineOnline = Boolean(m.online);
+    if (!fileTransferAllowed && activeFilesModal && activeFilesModal.machineId === id) closeFilesModal();
+    updateFileActions();
     const name = m.name || m.hostname || m.id.slice(0, 8);
     title.replaceChildren(statusDot(m.online), h("span", { class: "title-name" }, name));
     content.replaceChildren(detail(m));
@@ -1693,6 +2141,7 @@ function renderDetail(id) {
 async function route() {
   stopPolling();
   closeTerminal();
+  closeFilesModal();
   if (!session) {
     try {
       await loadCurrentUser();
