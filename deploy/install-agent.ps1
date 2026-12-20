@@ -27,6 +27,9 @@ Stop-ScheduledTask -TaskName $idleTaskName -ErrorAction SilentlyContinue
 Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like "*agent-run.cmd*" -or $_.CommandLine -like "*agent-idle-run.cmd*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Get-CimInstance Win32_Process -Filter "Name = 'wscript.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*agent-idle-run.vbs*" } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Get-Process roost-agent -ErrorAction SilentlyContinue | Stop-Process -Force
 Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName $idleTaskName -Confirm:$false -ErrorAction SilentlyContinue
@@ -64,17 +67,6 @@ if errorlevel 1 (
 "@
 Set-Content -Path $runner -Value $cmd -Encoding ASCII
 
-$idleRunner = Join-Path $agentDir "agent-idle-run.vbs"
-$idleVbs = @'
-Set sh = CreateObject("WScript.Shell")
-cmd = Chr(34) & "__EXE__" & Chr(34) & " -idle-helper -log-file " & Chr(34) & "__LOG__" & Chr(34)
-Do
-  sh.Run cmd, 0, True
-  WScript.Sleep 4000
-Loop
-'@.Replace("__EXE__", $exe).Replace("__LOG__", $logFile)
-Set-Content -Path $idleRunner -Value $idleVbs -Encoding ASCII
-
 $action = New-ScheduledTaskAction -Execute $runner -WorkingDirectory $agentDir
 $trigger = New-ScheduledTaskTrigger -AtStartup
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType S4U -RunLevel Limited
@@ -82,9 +74,9 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-# Run through wscript.exe (GUI subsystem) so the helper has no console attached
-# to the installer/user shell and is not terminated with STATUS_CONTROL_C_EXIT.
-$idleAction = New-ScheduledTaskAction -Execute "$env:SystemRoot\System32\wscript.exe" -Argument "//B //Nologo `"$idleRunner`"" -WorkingDirectory $agentDir
+# Run the helper directly under Task Scheduler (no console/wrapper attached to
+# the installer shell), so closing the installer cannot terminate it.
+$idleAction = New-ScheduledTaskAction -Execute $exe -Argument "-idle-helper -log-file `"$logFile`"" -WorkingDirectory $agentDir
 $idleTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $idlePrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $idleSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
