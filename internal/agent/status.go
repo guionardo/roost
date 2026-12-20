@@ -33,6 +33,11 @@ type RuntimeStatus struct {
 	UpdateTarget       string  `json:"update_target,omitempty"`
 	UpdateError        string  `json:"update_error,omitempty"`
 	UpdateAt           int64   `json:"update_at,omitempty"`
+	SmartState         string  `json:"smart_state,omitempty"`
+	SmartMessage       string  `json:"smart_message,omitempty"`
+	SmartRemedy        string  `json:"smart_remedy,omitempty"`
+	SmartCheckedAt     int64   `json:"smart_checked_at,omitempty"`
+	SmartDriveCount    int     `json:"smart_drive_count,omitempty"`
 	LogFile            string  `json:"log_file,omitempty"`
 	StatusFile         string  `json:"status_file,omitempty"`
 }
@@ -172,6 +177,16 @@ func (w *statusWriter) SetUpdate(status protocol.UpdateStatus) {
 	})
 }
 
+func (w *statusWriter) SetSmart(report protocol.SmartReport) {
+	w.update(func(s *RuntimeStatus) {
+		s.SmartState = report.State
+		s.SmartMessage = report.Message
+		s.SmartRemedy = report.Remedy
+		s.SmartCheckedAt = report.CheckedAt
+		s.SmartDriveCount = len(report.Drives)
+	})
+}
+
 func readStatusFile(path string) (RuntimeStatus, error) {
 	var st RuntimeStatus
 	if path == "" {
@@ -269,6 +284,24 @@ func FormatStatus(opts StatusOptions) string {
 		fmt.Fprintf(&b, "  idle: unknown (%s)\n", reason)
 	} else {
 		fmt.Fprintf(&b, "  idle: %gs\n", st.IdleSeconds)
+	}
+	switch st.SmartState {
+	case "disabled":
+		fmt.Fprintf(&b, "  smart: disabled\n")
+	case "":
+		fmt.Fprintf(&b, "  smart: unknown (not collected yet)\n")
+	default:
+		line := "  smart: " + st.SmartState
+		if st.SmartState == "ok" {
+			line += fmt.Sprintf(" (%d drives)", st.SmartDriveCount)
+		}
+		if st.SmartMessage != "" {
+			line += " — " + st.SmartMessage
+		}
+		if st.SmartRemedy != "" {
+			line += " [" + st.SmartRemedy + "]"
+		}
+		b.WriteString(line + "\n")
 	}
 	if st.UpdateStatus != "" {
 		line := fmt.Sprintf("  update: %s", st.UpdateStatus)

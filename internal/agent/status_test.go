@@ -30,6 +30,7 @@ func TestStatusWriterAndFormat(t *testing.T) {
 	sw.SetConnected()
 	sw.SetMetrics(protocol.Metrics{IdleSeconds: 12.5}, "")
 	sw.SetUpdate(protocol.UpdateStatus{Status: "failed", Current: "v1.2.3", Target: "v1.3.0", Error: "boom"})
+	sw.SetSmart(protocol.SmartReport{State: "ok", CheckedAt: 123, Drives: []protocol.SmartDrive{{Device: "/dev/sda", Health: "passed"}, {Device: "/dev/sdb", Health: "failed"}}})
 
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -51,6 +52,12 @@ func TestStatusWriterAndFormat(t *testing.T) {
 	if st.PID != os.Getpid() || st.StatusFile != path || st.LogFile != cfg.LogFile {
 		t.Fatalf("status paths/pid = %+v", st)
 	}
+	if st.SmartState != "ok" || st.SmartCheckedAt != 123 || st.SmartDriveCount != 2 {
+		t.Fatalf("smart status = %+v", st)
+	}
+	if !strings.Contains(string(data), `"smart_state": "ok"`) || !strings.Contains(string(data), `"smart_checked_at": 123`) || !strings.Contains(string(data), `"smart_drive_count": 2`) {
+		t.Fatalf("status file missing smart fields:\n%s", data)
+	}
 
 	sw.SetMetrics(protocol.Metrics{IdleSeconds: -1}, "idle helper state missing")
 	out := FormatStatus(StatusOptions{
@@ -69,11 +76,53 @@ func TestStatusWriterAndFormat(t *testing.T) {
 		"token: missing",
 		"connected",
 		"idle: unknown (idle helper state missing)",
+		"smart: ok (2 drives)",
 		"update: failed current=v1.2.3 target=v1.3.0 error=boom",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("FormatStatus missing %q:\n%s", want, out)
 		}
+	}
+}
+
+func TestFormatStatusSmartRemediation(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "status.json")
+	sw := newStatusWriter(path, Config{Version: "v1", StatusFile: path})
+	sw.SetSmart(protocol.SmartReport{
+		State:   "missing_tool",
+		Message: "smartctl not found (smartctl)",
+		Remedy:  "Install smartmontools 7.0+ ...",
+	})
+	out := FormatStatus(StatusOptions{StatusFile: path, Now: time.Now()})
+	if !strings.Contains(out, "smart: missing_tool — smartctl not found (smartctl) [Install smartmontools 7.0+") {
+		t.Fatalf("missing_tool line absent:\n%s", out)
+	}
+
+	sw.SetSmart(protocol.SmartReport{State: "disabled"})
+	out = FormatStatus(StatusOptions{StatusFile: path, Now: time.Now()})
+	if !strings.Contains(out, "smart: disabled") {
+		t.Fatalf("disabled line absent:\n%s", out)
+	}
+
+	sw.SetSmart(protocol.SmartReport{
+		State:   "ok",
+		Message: "1 of 2 drives reported errors",
+		Drives:  []protocol.SmartDrive{{Device: "/dev/sda"}, {Device: "/dev/sdb"}},
+	})
+	out = FormatStatus(StatusOptions{StatusFile: path, Now: time.Now()})
+	if !strings.Contains(out, "smart: ok (2 drives) — 1 of 2 drives reported errors") {
+		t.Fatalf("partial ok line absent:\n%s", out)
+	}
+}
+
+func TestFormatStatusLegacyMissingSmart(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "status.json")
+	_ = newStatusWriter(path, Config{Version: "v1", StatusFile: path})
+	out := FormatStatus(StatusOptions{StatusFile: path, Now: time.Now()})
+	if !strings.Contains(out, "smart: unknown (not collected yet)") {
+		t.Fatalf("legacy smart line absent:\n%s", out)
 	}
 }
 
