@@ -90,7 +90,36 @@ func (s *Server) reserveFileTransfer(w http.ResponseWriter, r *http.Request, m M
 		writeFileError(w, protocol.FileErrBusy, err.Error())
 		return nil, false
 	}
+	current, ok := s.Store.Machine(m.ID)
+	if !ok {
+		s.files.Release(transferID)
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return nil, false
+	}
+	if !current.FileTransferAllowed {
+		s.files.Release(transferID)
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "file transfer is disabled for this machine"})
+		return nil, false
+	}
+	if sess.Role != RoleAdmin && s.Store.Maintenance() {
+		s.files.Release(transferID)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "maintenance mode"})
+		return nil, false
+	}
 	return ctx, true
+}
+
+func armFileDeadlines(ctx context.Context, w http.ResponseWriter) (rc *http.ResponseController, stop func()) {
+	rc = http.NewResponseController(w)
+	after := context.AfterFunc(ctx, func() {
+		_ = rc.SetReadDeadline(time.Now())
+		_ = rc.SetWriteDeadline(time.Now())
+	})
+	return rc, func() {
+		after()
+		_ = rc.SetReadDeadline(time.Time{})
+		_ = rc.SetWriteDeadline(time.Time{})
+	}
 }
 
 func (s *Server) cancelFileTransfer(machineID, transferID string) {
@@ -196,6 +225,8 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 	defer s.files.Release(transferID)
 	ch := s.Hub.RegisterFileChannel(transferID)
 	defer s.Hub.UnregisterFileChannel(transferID)
+	rc, stopDeadlines := armFileDeadlines(ctx, w)
+	defer stopDeadlines()
 
 	result := "error"
 	logged := false
@@ -246,6 +277,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", "attachment")
 	}
 	w.Header().Set("X-Roost-SHA256", meta.SHA256)
+	_ = rc.SetWriteDeadline(time.Now().Add(fileChunkTimeout))
 	w.WriteHeader(http.StatusOK)
 	flusher, _ := w.(http.Flusher)
 	if flusher != nil {
@@ -283,6 +315,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if len(chunk.Data) > 0 {
+				_ = rc.SetWriteDeadline(time.Now().Add(fileChunkTimeout))
 				if _, err := w.Write(chunk.Data); err != nil {
 					return
 				}
@@ -302,6 +335,7 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, r *http.Request) {
 		_, _ = hasher.Write(chunk.Data)
 		written += int64(len(chunk.Data))
 		if len(chunk.Data) > 0 {
+			_ = rc.SetWriteDeadline(time.Now().Add(fileChunkTimeout))
 			if _, err := w.Write(chunk.Data); err != nil {
 				return
 			}
@@ -346,6 +380,8 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	defer s.files.Release(transferID)
 	ch := s.Hub.RegisterFileChannel(transferID)
 	defer s.Hub.UnregisterFileChannel(transferID)
+	rc, stopDeadlines := armFileDeadlines(ctx, w)
+	defer stopDeadlines()
 
 	logPath := fileLogPath(dir, name)
 	result := "error"
@@ -394,6 +430,11 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	var total int64
 	var seq uint64
 	for {
+		if err := ctx.Err(); err != nil {
+			writeFileHubError(w, err)
+			return
+		}
+		_ = rc.SetReadDeadline(time.Now().Add(fileChunkTimeout))
 		n, readErr := r.Body.Read(buf)
 		if n > 0 {
 			seq++
@@ -423,6 +464,11 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 			break
 		}
 		if readErr != nil {
+			if ctx.Err() != nil {
+				writeFileHubError(w, ctx.Err())
+				return
+			}
+			writeFileError(w, protocol.FileErrInvalid, "upload body read failed: "+readErr.Error())
 			return
 		}
 	}

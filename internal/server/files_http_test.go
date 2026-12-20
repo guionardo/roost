@@ -6,12 +6,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -476,6 +479,214 @@ func TestFileHTTPCapsAndLifecycle(t *testing.T) {
 			t.Fatalf("expired upload status=%v err=%v body=%s", res.resp, res.err, res.body)
 		}
 	})
+}
+
+type blockingDownloadWriter struct {
+	header     http.Header
+	started    chan struct{}
+	unblock    chan struct{}
+	startOne   sync.Once
+	unblockOne sync.Once
+}
+
+func newBlockingDownloadWriter() *blockingDownloadWriter {
+	return &blockingDownloadWriter{
+		header:  http.Header{},
+		started: make(chan struct{}),
+		unblock: make(chan struct{}),
+	}
+}
+
+func (b *blockingDownloadWriter) Header() http.Header { return b.header }
+
+func (b *blockingDownloadWriter) WriteHeader(int) {}
+
+func (b *blockingDownloadWriter) Write([]byte) (int, error) {
+	b.startOne.Do(func() { close(b.started) })
+	select {
+	case <-b.unblock:
+		return 0, context.DeadlineExceeded
+	case <-time.After(3 * time.Second):
+		return 0, errors.New("blocked write was not interrupted")
+	}
+}
+
+func (b *blockingDownloadWriter) SetWriteDeadline(t time.Time) error {
+	if !t.IsZero() && !t.After(time.Now()) {
+		b.unblockOne.Do(func() { close(b.unblock) })
+	}
+	return nil
+}
+
+func TestFileHTTPBlockedDownloadCanceled(t *testing.T) {
+	env := newFileHTTPEnv(t)
+	req := httptest.NewRequest(http.MethodGet, "/api/machines/"+env.id+"/files/download?path=/data/x", nil)
+	req.SetPathValue("id", env.id)
+	req = req.WithContext(context.WithValue(req.Context(), userKey, Session{
+		Username: "operator", Name: "operator", Role: RoleOperator, ExpiresAt: time.Now().Add(time.Hour),
+	}))
+	bw := newBlockingDownloadWriter()
+	done := make(chan struct{})
+	go func() {
+		env.srv.handleFileDownload(bw, req)
+		close(done)
+	}()
+	startEnv := readWSEnv(t, env.agent, protocol.TypeFileDownloadStart, 2*time.Second)
+	var start protocol.FileDownloadStart
+	_ = protocol.Into(startEnv, &start)
+	sum := sha256.Sum256([]byte("abc"))
+	writeWSEnv(t, env.agent, protocol.TypeFileDownloadMeta, start.ID, protocol.FileDownloadMeta{
+		ID: start.ID, Path: start.Path, Name: "x", SHA256: hex.EncodeToString(sum[:]), Size: 3,
+	})
+	writeWSEnv(t, env.agent, protocol.TypeFileDownloadChunk, start.ID, protocol.FileDownloadChunk{ID: start.ID, Seq: 1, Data: []byte("abc"), EOF: true})
+	select {
+	case <-bw.started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("download write did not start")
+	}
+	admin := sessionCookie(t, env.srv, "admin", RoleAdmin)
+	rec := serveWithSession(env.srv, http.MethodPost, "/api/maintenance", `{"enabled":true}`, admin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("maintenance = %d", rec.Code)
+	}
+	cancelEnv := readWSEnv(t, env.agent, protocol.TypeFileCancel, 3*time.Second)
+	var cancel protocol.FileCancel
+	if err := protocol.Into(cancelEnv, &cancel); err != nil || cancel.ID != start.ID {
+		t.Fatalf("cancel = %+v err=%v", cancel, err)
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("download handler did not return after cancel")
+	}
+	waitHub(t, func() bool { return env.srv.files.Count() == 0 })
+	serveWithSession(env.srv, http.MethodPost, "/api/maintenance", `{"enabled":false}`, admin)
+}
+
+func TestFileHTTPBlockedUploadCanceled(t *testing.T) {
+	env := newFileHTTPEnv(t)
+	pr, pw := io.Pipe()
+	defer func() { _ = pw.Close() }()
+	req := fileHTTPReq(t, env, http.MethodPut, "/api/machines/"+env.id+"/files/upload?dir=/data&name=x", pr, env.operator, -1)
+	req.ContentLength = -1
+	ch := doHTTPAsync(req)
+	startEnv := readWSEnv(t, env.agent, protocol.TypeFileUploadStart, 2*time.Second)
+	var start protocol.FileUploadStart
+	if err := protocol.Into(startEnv, &start); err != nil {
+		t.Fatal(err)
+	}
+	writeWSEnv(t, env.agent, protocol.TypeFileAck, start.ID, protocol.FileAck{ID: start.ID, Seq: 0})
+
+	admin := sessionCookie(t, env.srv, "admin", RoleAdmin)
+	rec := serveWithSession(env.srv, http.MethodPost, "/api/maintenance", `{"enabled":true}`, admin)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("maintenance = %d", rec.Code)
+	}
+	cancelEnv := readWSEnv(t, env.agent, protocol.TypeFileCancel, 3*time.Second)
+	var cancel protocol.FileCancel
+	if err := protocol.Into(cancelEnv, &cancel); err != nil || cancel.ID != start.ID {
+		t.Fatalf("cancel = %+v err=%v", cancel, err)
+	}
+	waitHub(t, func() bool { return env.srv.files.Count() == 0 })
+	_ = pw.Close()
+	res := waitHTTPResult(t, ch, 3*time.Second)
+	if res.err == nil && res.resp != nil && res.resp.StatusCode == http.StatusOK {
+		t.Fatalf("canceled stalled upload returned 200: %s", res.body)
+	}
+	serveWithSession(env.srv, http.MethodPost, "/api/maintenance", `{"enabled":false}`, admin)
+}
+
+type scriptedBody struct {
+	data []byte
+	err  error
+}
+
+func (r *scriptedBody) Read(p []byte) (int, error) {
+	if len(r.data) > 0 {
+		n := copy(p, r.data)
+		r.data = r.data[n:]
+		return n, nil
+	}
+	return 0, r.err
+}
+
+func TestFileHTTPUploadBodyReadError(t *testing.T) {
+	env := newFileHTTPEnv(t)
+	req := httptest.NewRequest(http.MethodPut, "/api/machines/"+env.id+"/files/upload?dir=/data&name=x", io.NopCloser(&scriptedBody{data: []byte("hello"), err: errors.New("boom")}))
+	req.SetPathValue("id", env.id)
+	req = req.WithContext(context.WithValue(req.Context(), userKey, Session{
+		Username: "operator", Name: "operator", Role: RoleOperator, ExpiresAt: time.Now().Add(time.Hour),
+	}))
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		env.srv.handleFileUpload(rec, req)
+		close(done)
+	}()
+	startEnv := readWSEnv(t, env.agent, protocol.TypeFileUploadStart, 2*time.Second)
+	var start protocol.FileUploadStart
+	_ = protocol.Into(startEnv, &start)
+	writeWSEnv(t, env.agent, protocol.TypeFileAck, start.ID, protocol.FileAck{ID: start.ID, Seq: 0})
+	readWSEnv(t, env.agent, protocol.TypeFileUploadChunk, 2*time.Second)
+	writeWSEnv(t, env.agent, protocol.TypeFileAck, start.ID, protocol.FileAck{ID: start.ID, Seq: 1})
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("handler did not return on body read error")
+	}
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "upload body read failed") {
+		t.Fatalf("body read error response = %d %s", rec.Code, rec.Body.String())
+	}
+	_ = env.agent.Close()
+}
+
+func TestReserveFileTransferRechecksPolicy(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, _, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := New(store)
+	req := func(role Role) *http.Request {
+		r := httptest.NewRequest(http.MethodPut, "/", nil)
+		r = r.WithContext(context.WithValue(r.Context(), userKey, Session{Username: "u", Name: "u", Role: role, ExpiresAt: time.Now().Add(time.Hour)}))
+		return r
+	}
+	stale := m
+	stale.FileTransferAllowed = true
+	rec := httptest.NewRecorder()
+	if ctx, ok := srv.reserveFileTransfer(rec, req(RoleOperator), stale, "stale"); ok || ctx != nil {
+		t.Fatal("stale allowed machine should be rejected after store disable")
+	}
+	if rec.Code != http.StatusForbidden || srv.files.Count() != 0 {
+		t.Fatalf("stale policy = %d count=%d body=%s", rec.Code, srv.files.Count(), rec.Body.String())
+	}
+	if _, err := store.SetFileTransferAllowed(m.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetMaintenance(true); err != nil {
+		t.Fatal(err)
+	}
+	rec = httptest.NewRecorder()
+	if ctx, ok := srv.reserveFileTransfer(rec, req(RoleOperator), stale, "maint-op"); ok || ctx != nil {
+		t.Fatal("operator transfer reserved during maintenance")
+	}
+	if rec.Code != http.StatusServiceUnavailable || srv.files.Count() != 0 {
+		t.Fatalf("maintenance policy = %d count=%d body=%s", rec.Code, srv.files.Count(), rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	ctx, ok := srv.reserveFileTransfer(rec, req(RoleAdmin), stale, "maint-admin")
+	if !ok {
+		t.Fatalf("admin reserve failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if srv.files.Count() != 1 {
+		t.Fatalf("admin transfer not registered")
+	}
+	srv.files.Release("maint-admin")
+	_ = ctx
 }
 
 func TestFileAuditLogsMetadataOnly(t *testing.T) {
