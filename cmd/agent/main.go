@@ -26,6 +26,20 @@ func main() {
 	updateChannel := flag.String("update-channel", cmp.Or(os.Getenv("ROOST_UPDATE_CHANNEL"), "stable"), "update channel: stable or beta")
 	smartctl := flag.String("smartctl", os.Getenv("ROOST_SMARTCTL"), "path to smartctl for optional SMART polling (or ROOST_SMARTCTL)")
 	smartInterval := flag.String("smart-interval", cmp.Or(os.Getenv("ROOST_SMART_INTERVAL"), "30m"), "SMART polling interval, 0 disables (or ROOST_SMART_INTERVAL)")
+	var transferRoots []string
+	for root := range strings.SplitSeq(os.Getenv("ROOST_TRANSFER_ROOTS"), string(os.PathListSeparator)) {
+		if strings.TrimSpace(root) != "" {
+			transferRoots = append(transferRoots, root)
+		}
+	}
+	flag.Func("transfer-root", "allowed file transfer root directory (repeatable; or ROOST_TRANSFER_ROOTS path list)", func(value string) error {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("empty transfer root")
+		}
+		transferRoots = append(transferRoots, value)
+		return nil
+	})
+	transferMaxBytes := flag.String("transfer-max-bytes", cmp.Or(os.Getenv("ROOST_TRANSFER_MAX_BYTES"), "104857600"), "maximum file transfer size in bytes (or ROOST_TRANSFER_MAX_BYTES)")
 	logFile := flag.String("log-file", os.Getenv("ROOST_LOG_FILE"), "agent log file (default is per-OS)")
 	logMaxSize := flag.Int64("log-max-size", 2<<20, "maximum log file size in bytes")
 	logBackups := flag.Int("log-backups", 3, "number of rotated log files to keep")
@@ -77,6 +91,11 @@ func main() {
 		slog.Error("invalid smart interval", "value", *smartInterval, "err", err)
 		os.Exit(2)
 	}
+	transferMax, err := agent.ParseTransferMaxBytes(*transferMaxBytes)
+	if err != nil {
+		slog.Error("invalid transfer max bytes", "value", *transferMaxBytes, "err", err)
+		os.Exit(2)
+	}
 
 	if *token == "" {
 		slog.Error("missing -token or ROOST_TOKEN")
@@ -94,20 +113,22 @@ func main() {
 	}
 
 	cfg := agent.Config{
-		ServerURL:     endpoint,
-		Token:         *token,
-		Heartbeat:     *heartbeat,
-		Metrics:       *metrics,
-		Version:       version,
-		DisableUpdate: *noUpdate,
-		UpdateChannel: channel,
-		LogFile:       selectedLog,
-		LogMaxSize:    *logMaxSize,
-		LogBackups:    *logBackups,
-		StatusFile:    selectedStatus,
-		IdleDir:       selectedIdleDir,
-		SmartctlPath:  *smartctl,
-		SmartInterval: smartEvery,
+		ServerURL:        endpoint,
+		Token:            *token,
+		Heartbeat:        *heartbeat,
+		Metrics:          *metrics,
+		Version:          version,
+		DisableUpdate:    *noUpdate,
+		UpdateChannel:    channel,
+		LogFile:          selectedLog,
+		LogMaxSize:       *logMaxSize,
+		LogBackups:       *logBackups,
+		StatusFile:       selectedStatus,
+		IdleDir:          selectedIdleDir,
+		SmartctlPath:     *smartctl,
+		SmartInterval:    smartEvery,
+		TransferRoots:    transferRoots,
+		TransferMaxBytes: transferMax,
 	}
 	if cleanup, err := agent.SetupLogging(cfg); err != nil {
 		slog.Warn("file logging disabled", "err", err)

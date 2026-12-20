@@ -19,20 +19,22 @@ import (
 )
 
 type Config struct {
-	ServerURL     string
-	Token         string
-	Heartbeat     time.Duration
-	Metrics       time.Duration
-	Version       string
-	DisableUpdate bool
-	UpdateChannel string
-	LogFile       string
-	LogMaxSize    int64
-	LogBackups    int
-	StatusFile    string
-	IdleDir       string
-	SmartctlPath  string
-	SmartInterval time.Duration
+	ServerURL        string
+	Token            string
+	Heartbeat        time.Duration
+	Metrics          time.Duration
+	Version          string
+	DisableUpdate    bool
+	UpdateChannel    string
+	LogFile          string
+	LogMaxSize       int64
+	LogBackups       int
+	StatusFile       string
+	IdleDir          string
+	SmartctlPath     string
+	SmartInterval    time.Duration
+	TransferRoots    []string
+	TransferMaxBytes int64
 }
 
 type Agent struct {
@@ -143,6 +145,8 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 	defer a.setStatusWriter(nil)
 	terms := newTermManager(write)
 	defer terms.CloseAll()
+	files := newFileManager(a.cfg.TransferRoots, a.cfg.TransferMaxBytes, write)
+	defer files.CloseAll()
 
 	reg := a.register()
 	if err := write(protocol.TypeRegister, "", reg); err != nil {
@@ -209,6 +213,16 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 			case protocol.TypeTermClose:
 				slog.Info("terminal close", "session_id", env.ID)
 				terms.Close(env.ID)
+			case protocol.TypeFileList:
+				go files.HandleList(env)
+			case protocol.TypeFileStat:
+				go files.HandleStat(env)
+			case protocol.TypeFileDownloadStart:
+				files.StartDownload(env)
+			case protocol.TypeFileUploadStart:
+				files.StartUpload(env)
+			case protocol.TypeFileUploadChunk, protocol.TypeFileUploadDone, protocol.TypeFileCommit, protocol.TypeFileAck, protocol.TypeFileCancel:
+				files.Dispatch(env)
 			}
 		}
 	}()
