@@ -21,9 +21,9 @@
   user with a limited token (not `SYSTEM`, `LogonType S4U`). A dedicated
   non-admin account is recommended. The task has no execution time limit and
   restarts up to three times after a self-update. The installer also registers
-  `RoostAgentIdle`, an at-logon interactive task running `roost-agent.exe
-  -idle-helper` in the user session so local console idle time is available to
-  the session-0 main agent. Re-run `install-agent.ps1` once on existing Windows
+  `RoostAgentIdle`, an at-logon interactive task running the GUI-subsystem
+  helper `roost-agent-idle.exe` in the user session so local console idle time
+  is available to the session-0 main agent without opening a console window. Re-run `install-agent.ps1` once on existing Windows
   hosts to add the helper task.
 - Legacy Linux installs that run `/usr/local/bin/roost-agent` as root are not
   non-root. Re-run `install-agent.sh` (as sudo) to migrate them to an existing

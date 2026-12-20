@@ -30,7 +30,7 @@ Get-CimInstance Win32_Process -Filter "Name = 'cmd.exe'" -ErrorAction SilentlyCo
 Get-CimInstance Win32_Process -Filter "Name = 'wscript.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -like "*agent-idle-run.vbs*" } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Get-Process roost-agent -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process roost-agent, roost-agent-idle -ErrorAction SilentlyContinue | Stop-Process -Force
 Unregister-ScheduledTask -TaskName $taskName -Confirm:$false -ErrorAction SilentlyContinue
 Unregister-ScheduledTask -TaskName $idleTaskName -Confirm:$false -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 1
@@ -45,6 +45,10 @@ if ($Binary -ne "") {
     Write-Host "downloading $url"
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
 }
+$idleExe = Join-Path $agentDir "roost-agent-idle.exe"
+$idleUrl = $Server.TrimEnd('/') + "/download/agent-idle/windows/amd64"
+Write-Host "downloading $idleUrl"
+Invoke-WebRequest -Uri $idleUrl -OutFile $idleExe -UseBasicParsing
 
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 icacls $agentDir /grant "$($user):(OI)(CI)M" | Out-Null
@@ -74,9 +78,9 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName $taskName
 
-# Run the helper directly under Task Scheduler (no console/wrapper attached to
-# the installer shell), so closing the installer cannot terminate it.
-$idleAction = New-ScheduledTaskAction -Execute $exe -Argument "-idle-helper -log-file `"$logFile`"" -WorkingDirectory $agentDir
+# roost-agent-idle.exe is built with -H=windowsgui (no console subsystem), so
+# Task Scheduler can run it in the user session without opening a console.
+$idleAction = New-ScheduledTaskAction -Execute $idleExe -Argument "-idle-dir `"$idleDir`"" -WorkingDirectory $agentDir
 $idleTrigger = New-ScheduledTaskTrigger -AtLogOn -User $user
 $idlePrincipal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
 $idleSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)

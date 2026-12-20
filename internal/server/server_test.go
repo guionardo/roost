@@ -336,6 +336,25 @@ func TestAgentDownload(t *testing.T) {
 	}
 }
 
+func TestAgentIdleHelperDownload(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "roost-agent-idle_windows_amd64.exe"), []byte("gui-helper"), 0o644); err != nil {
+		t.Fatalf("write helper: %v", err)
+	}
+	srv := New(store)
+	srv.AgentsDir = dir
+
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/download/agent-idle/windows/amd64", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "gui-helper" {
+		t.Fatalf("helper download status=%d body=%q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestInstallerDownload(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {

@@ -69,9 +69,11 @@ func startPTY(cols, rows uint16) (*ptyProcess, error) {
 		return nil, fmt.Errorf("attribute list: %w", err)
 	}
 	defer attrs.Delete()
+	// UpdateProcThreadAttribute expects the HPCON value itself as lpValue.
+	hpcValue := *(*unsafe.Pointer)(unsafe.Pointer(&hpc))
 	if err := attrs.Update(
 		windows.PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
-		unsafe.Pointer(&hpc),
+		hpcValue,
 		unsafe.Sizeof(hpc),
 	); err != nil {
 		cleanupStart(hpc, inWrite, outRead)

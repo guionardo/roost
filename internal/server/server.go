@@ -93,6 +93,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /download/agent/manifest.json", func(w http.ResponseWriter, r *http.Request) {
 		s.serveDownload(w, r, "manifest.json", "application/json")
 	})
+	s.mux.HandleFunc("GET /download/agent-idle/windows/amd64", s.handleAgentIdleDownload)
 	read := s.Auth.RequireRole(RoleViewer, RoleOperator, RoleAdmin)
 	operate := s.Auth.RequireRole(RoleOperator, RoleAdmin)
 	admin := s.Auth.RequireRole(RoleAdmin)
@@ -560,6 +561,10 @@ func (s *Server) handleAgentDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.serveDownload(w, r, name, "application/octet-stream")
+}
+
+func (s *Server) handleAgentIdleDownload(w http.ResponseWriter, r *http.Request) {
+	s.serveDownload(w, r, "roost-agent-idle_windows_amd64.exe", "application/octet-stream")
 }
 
 func (s *Server) handleBetaAgentDownload(w http.ResponseWriter, r *http.Request) {

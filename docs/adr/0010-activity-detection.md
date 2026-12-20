@@ -23,8 +23,9 @@ metrics** (2 s timeout per sample):
   session 0, where `GetLastInputInfo` always reads no input and
   `WTSQuerySessionInformation(WTSSessionInfoEx).LastInputTime` is not valid for
   the local console session (it is zero). The installer therefore registers a
-  second at-logon interactive task, `RoostAgentIdle`, running
-  `roost-agent.exe -idle-helper`. That helper calls `GetLastInputInfo` inside the
+  second at-logon interactive task, `RoostAgentIdle`, running the
+  GUI-subsystem helper `roost-agent-idle.exe` (built with `-H=windowsgui` so no
+  console window is created). That helper calls `GetLastInputInfo` inside the
   logged-in user's session and writes a small per-session state file under the
   agent log directory (`idle/session-<id>.json`) every 5 s. The main agent reads
   the active console session's state file and returns unknown if it is missing
