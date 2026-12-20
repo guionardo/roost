@@ -22,6 +22,7 @@ cross-platform agents.
 - Agent self-update with signed manifests, replay protection, failure reporting
   and outdated-version detection
 - Local agent diagnostics (`roost-agent -status`) for hosts the server cannot reach
+- Best-effort idle time and foreground application detection (process/app name only)
 - JSONL agent logs with size rotation and a dashboard viewer
 - Prometheus metrics and Grafana compatibility
 

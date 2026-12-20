@@ -159,6 +159,29 @@ func TestMetricsHandlerIdleSecondsKnownAndUnknown(t *testing.T) {
 	}
 }
 
+func TestMetricsHandlerForegroundInfo(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	online, _, _ := store.AddMachine("online")
+	offline, _, _ := store.AddMachine("offline")
+	srv := New(store)
+	setMachineState(srv.Hub, online.ID, true, protocol.Metrics{Foreground: "Safari"})
+	setMachineState(srv.Hub, offline.ID, false, protocol.Metrics{Foreground: "Terminal"})
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	want := fmt.Sprintf(`roost_foreground_info{machine="%s",name="online",hostname="",os="",process="Safari"} 1`, online.ID)
+	if !strings.Contains(body, want+"\n") {
+		t.Fatalf("missing foreground metric %q:\n%s", want, body)
+	}
+	if strings.Contains(body, `roost_foreground_info{machine="`+offline.ID+`"`) {
+		t.Fatalf("offline foreground metric must be omitted:\n%s", body)
+	}
+}
+
 func TestMetricsHandlerOmitsIdleWhenOffline(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {

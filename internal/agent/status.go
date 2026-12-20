@@ -28,6 +28,7 @@ type RuntimeStatus struct {
 	LastError          string  `json:"last_error,omitempty"`
 	IdleSeconds        float64 `json:"idle_seconds"`
 	IdleError          string  `json:"idle_error,omitempty"`
+	Foreground         string  `json:"foreground,omitempty"`
 	UpdateStatus       string  `json:"update_status,omitempty"`
 	UpdateCurrent      string  `json:"update_current,omitempty"`
 	UpdateTarget       string  `json:"update_target,omitempty"`
@@ -161,6 +162,7 @@ func (w *statusWriter) SetStopped() {
 func (w *statusWriter) SetMetrics(m protocol.Metrics, idleErr string) {
 	w.update(func(s *RuntimeStatus) {
 		s.IdleSeconds = m.IdleSeconds
+		s.Foreground = m.Foreground
 		if m.IdleSeconds >= 0 {
 			s.IdleError = ""
 			return
@@ -290,6 +292,9 @@ func FormatStatus(opts StatusOptions) string {
 		fmt.Fprintf(&b, "  idle: unknown (%s)\n", reason)
 	} else {
 		fmt.Fprintf(&b, "  idle: %gs\n", st.IdleSeconds)
+	}
+	if st.Foreground != "" {
+		fmt.Fprintf(&b, "  foreground: %s\n", st.Foreground)
 	}
 	switch st.SmartState {
 	case "disabled":

@@ -303,12 +303,18 @@ function badge(online) {
 }
 
 const ACTIVITY_IDLE_SECONDS = 300;
+function foregroundOf(m) {
+  const fg = m && m.online && m.metrics ? m.metrics.foreground : "";
+  return typeof fg === "string" ? fg.trim() : "";
+}
 function activityOf(m) {
   const idle = m && m.online && m.metrics ? m.metrics.idle_seconds : null;
-  if (idle == null || idle < 0) return { state: "unknown", detail: "no activity data" };
+  const fg = foregroundOf(m);
+  const fgDetail = fg ? ` · foreground ${fg}` : "";
+  if (idle == null || idle < 0) return { state: "unknown", detail: "no activity data" + fgDetail };
   return {
     state: idle < ACTIVITY_IDLE_SECONDS ? "active" : "inactive",
-    detail: `idle ${fmtUptime(idle)}`,
+    detail: `idle ${fmtUptime(idle)}${fgDetail}`,
   };
 }
 function activityBadge(m) {

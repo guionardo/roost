@@ -28,7 +28,7 @@ func TestStatusWriterAndFormat(t *testing.T) {
 		t.Fatal("expected status writer")
 	}
 	sw.SetConnected()
-	sw.SetMetrics(protocol.Metrics{IdleSeconds: 12.5}, "")
+	sw.SetMetrics(protocol.Metrics{IdleSeconds: 12.5, Foreground: "Terminal"}, "")
 	sw.SetUpdate(protocol.UpdateStatus{Status: "failed", Current: "v1.2.3", Target: "v1.3.0", Error: "boom"})
 	sw.SetSmart(protocol.SmartReport{State: "ok", CheckedAt: 123, Drives: []protocol.SmartDrive{{Device: "/dev/sda", Health: "passed"}, {Device: "/dev/sdb", Health: "failed"}}})
 
@@ -59,7 +59,7 @@ func TestStatusWriterAndFormat(t *testing.T) {
 		t.Fatalf("status file missing smart fields:\n%s", data)
 	}
 
-	sw.SetMetrics(protocol.Metrics{IdleSeconds: -1}, "idle helper state missing")
+	sw.SetMetrics(protocol.Metrics{IdleSeconds: -1, Foreground: "Terminal"}, "idle helper state missing")
 	out := FormatStatus(StatusOptions{
 		StatusFile:   path,
 		LogFile:      cfg.LogFile,
@@ -76,6 +76,7 @@ func TestStatusWriterAndFormat(t *testing.T) {
 		"token: missing",
 		"connected",
 		"idle: unknown (idle helper state missing)",
+		"foreground: Terminal",
 		"smart: ok (2 drives)",
 		"update: failed current=v1.2.3 target=v1.3.0 error=boom",
 	} {

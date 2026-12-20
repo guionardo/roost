@@ -1029,7 +1029,10 @@ func (s *Server) MetricsHandler() http.Handler {
 		fmt.Fprintln(w, "# TYPE roost_disk_free_bytes gauge")
 		fmt.Fprintln(w, "# TYPE roost_uptime_seconds gauge")
 		fmt.Fprintln(w, "# TYPE roost_agent_uptime_seconds gauge")
+		fmt.Fprintln(w, "# HELP roost_idle_seconds Seconds since last user input (best effort; absent when unknown).")
 		fmt.Fprintln(w, "# TYPE roost_idle_seconds gauge")
+		fmt.Fprintln(w, "# HELP roost_foreground_info Foreground application/process name (best effort; never window titles).")
+		fmt.Fprintln(w, "# TYPE roost_foreground_info gauge")
 		fmt.Fprintln(w, "# HELP roost_smart_available Whether SMART polling reported ok (1) or missing tool/permission/error (0).")
 		fmt.Fprintln(w, "# TYPE roost_smart_available gauge")
 		fmt.Fprintln(w, "# HELP roost_smart_health Drive overall SMART health (1 passed, 0 failed; unknown omitted).")
@@ -1078,6 +1081,9 @@ func (s *Server) MetricsHandler() http.Handler {
 			fmt.Fprintf(w, "roost_agent_uptime_seconds{%s} %d\n", labels, mm.AgentUptimeSeconds)
 			if st.Online && mm.IdleSeconds >= 0 {
 				fmt.Fprintf(w, "roost_idle_seconds{%s} %g\n", labels, mm.IdleSeconds)
+			}
+			if st.Online && mm.Foreground != "" {
+				fmt.Fprintf(w, "roost_foreground_info{%s,process=%q} 1\n", labels, mm.Foreground)
 			}
 			if mm.Smart != nil {
 				available := 0

@@ -30,7 +30,13 @@ func collectMetricsBlocking(ctx context.Context) protocol.Metrics {
 }
 
 func buildMetrics(ctx context.Context, percent []float64) protocol.Metrics {
-	m := protocol.Metrics{IdleSeconds: collectIdleSeconds(ctx), TS: time.Now().Unix()}
+	m := protocol.Metrics{TS: time.Now().Unix()}
+	idleCh := make(chan float64, 1)
+	foregroundCh := make(chan string, 1)
+	go func() { idleCh <- collectIdleSeconds(ctx) }()
+	go func() { foregroundCh <- collectForeground(ctx) }()
+	m.IdleSeconds = <-idleCh
+	m.Foreground = <-foregroundCh
 	if len(percent) > 0 {
 		m.CPU = percent[0]
 	}

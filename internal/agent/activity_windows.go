@@ -104,11 +104,13 @@ func RunIdleHelper(ctx context.Context, dir string) error {
 		if err != nil {
 			return err
 		}
+		foreground, _ := windowsForegroundProcess()
 		return writeIdleHelperState(dir, idleHelperState{
 			Version:         idleHelperStateVersion,
 			SessionID:       sessionID,
 			WrittenUnixNano: time.Now().UnixNano(),
 			IdleMillis:      idle.Milliseconds(),
+			Foreground:      foreground,
 			PID:             os.Getpid(),
 		})
 	}

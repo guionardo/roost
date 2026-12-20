@@ -2,6 +2,7 @@ package agent
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ func TestIdleHelperStateRoundTripAndFreshness(t *testing.T) {
 		SessionID:       2,
 		WrittenUnixNano: written.UnixNano(),
 		IdleMillis:      1000,
+		Foreground:      "Terminal",
 		PID:             42,
 	}
 	if err := writeIdleHelperState(dir, state); err != nil {
@@ -36,6 +38,15 @@ func TestIdleHelperStateRoundTripAndFreshness(t *testing.T) {
 	}
 	if idle != 3*time.Second {
 		t.Fatalf("idle = %v, want 3s", idle)
+	}
+	full, _, err := parseIdleHelperStateFull(data, written.Add(2*time.Second))
+	if err != nil || full.Foreground != "Terminal" {
+		t.Fatalf("full state = %+v err=%v, want foreground Terminal", full, err)
+	}
+	legacy := []byte(`{"version":1,"session_id":2,"written_unix_nano":` + fmt.Sprint(written.UnixNano()) + `,"idle_millis":1000}`)
+	full, idle, err = parseIdleHelperStateFull(legacy, written.Add(2*time.Second))
+	if err != nil || idle != 3*time.Second || full.Foreground != "" {
+		t.Fatalf("legacy state = %+v idle=%v err=%v", full, idle, err)
 	}
 
 	if _, err := parseIdleHelperState(data, written.Add(idleHelperMaxAge+time.Second)); err == nil {

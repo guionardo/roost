@@ -265,7 +265,12 @@ Ordered by criticality: `P0` security/correctness, `P1` reliability/operations,
   threshold, idle module (Linux/macOS) + interactive-session GUI helper
   `roost-agent-idle.exe` (Windows), auto-updated via signed manifest asset
   `windows/idle`, Grafana panels (ADR-0010)
-- [-] Foreground process detection pending analysis (ADR-0010)
+- [x] Foreground process detection: best-effort application/process name on the
+  agent (`Metrics.Foreground`), Linux X11 EWMH + `/proc`, macOS `lsappinfo`,
+  Windows interactive idle helper foreground window; 2 s timeout/in-flight
+  guard, no window titles, dashboard Activity detail + `-status` +
+  `roost_foreground_info` gauge, help documentation (ADR-0010;
+  [#4](https://github.com/guionardo/roost/issues/4))
 - [x] Server self-metrics (Go runtime, RSS, goroutines) on `/metrics`, `/api/server`,
   and the dashboard server line
 - [x] Per-filesystem storage: used/free/total for every real mount, with

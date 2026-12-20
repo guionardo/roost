@@ -20,6 +20,7 @@ type idleHelperState struct {
 	SessionID       uint32 `json:"session_id"`
 	WrittenUnixNano int64  `json:"written_unix_nano"`
 	IdleMillis      int64  `json:"idle_millis"`
+	Foreground      string `json:"foreground,omitempty"`
 	PID             int    `json:"pid,omitempty"`
 }
 
@@ -51,26 +52,31 @@ func writeIdleHelperState(dir string, state idleHelperState) error {
 }
 
 func parseIdleHelperState(data []byte, now time.Time) (time.Duration, error) {
+	_, idle, err := parseIdleHelperStateFull(data, now)
+	return idle, err
+}
+
+func parseIdleHelperStateFull(data []byte, now time.Time) (idleHelperState, time.Duration, error) {
 	var st idleHelperState
 	if err := json.Unmarshal(data, &st); err != nil {
-		return 0, fmt.Errorf("decode idle state: %w", err)
+		return idleHelperState{}, 0, fmt.Errorf("decode idle state: %w", err)
 	}
 	if st.Version != idleHelperStateVersion {
-		return 0, fmt.Errorf("unsupported idle state version %d", st.Version)
+		return idleHelperState{}, 0, fmt.Errorf("unsupported idle state version %d", st.Version)
 	}
 	if st.IdleMillis < 0 {
-		return 0, errors.New("negative idle time in helper state")
+		return idleHelperState{}, 0, errors.New("negative idle time in helper state")
 	}
 	written := time.Unix(0, st.WrittenUnixNano)
 	age := now.Sub(written)
 	if age > idleHelperMaxAge {
-		return 0, fmt.Errorf("idle helper state stale (%s old)", age.Round(time.Second))
+		return idleHelperState{}, 0, fmt.Errorf("idle helper state stale (%s old)", age.Round(time.Second))
 	}
 	if age < -5*time.Second {
-		return 0, errors.New("idle helper state timestamp is in the future")
+		return idleHelperState{}, 0, errors.New("idle helper state timestamp is in the future")
 	}
 	if age < 0 {
 		age = 0
 	}
-	return time.Duration(st.IdleMillis)*time.Millisecond + age, nil
+	return st, time.Duration(st.IdleMillis)*time.Millisecond + age, nil
 }

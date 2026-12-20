@@ -25,7 +25,11 @@ export const helpSections = [
       },
       {
         type: "p",
-        text: "The command reads `status.json` beside the agent log and prints the version, server/channel, connection state, last error, idle state, SMART state, and update result. A missing or stale file means the agent is not running or uses a different log path.",
+        text: "The command reads `status.json` beside the agent log and prints the version, server/channel, connection state, last error, idle state, foreground application (when available), SMART state, and update result. A missing or stale file means the agent is not running or uses a different log path.",
+      },
+      {
+        type: "callout",
+        text: "Activity uses idle time (`active` under 5 minutes, `inactive` otherwise, `unknown` when unavailable). The foreground application name is shown when the OS/session exposes it (X11 on Linux, launch services on macOS, the interactive helper on Windows) and never includes window titles; Wayland/headless/RDP may leave it empty.",
       },
       {
         type: "table",

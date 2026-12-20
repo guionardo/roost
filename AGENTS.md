@@ -135,7 +135,8 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   `golang.org/x/oauth2` (ADR-0005). Agent may additionally use
   `github.com/shirou/gopsutil/v4`, `github.com/creack/pty`,
   `github.com/guionardo/go/mid` (ADR-0012), and `github.com/lextoumbourou/idle`
-  with its transitive `purego`, `godbus/dbus/v5`, and `jezek/xgb` (ADR-0010).
+  with its transitive `purego`, `godbus/dbus/v5`, and the directly imported
+  `jezek/xgb` for foreground-window lookup (ADR-0010).
   Anything else needs an ADR. The optional read-only `smartctl` subprocess
   (smartmontools 7.0+, ADR-0021) is a runtime tool, not a Go dependency.
 - **No `release` package from `guionardo/go`** — it cannot build as a dependency
@@ -327,10 +328,11 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   viewer in `v0.0.20-test`; stable/beta update channels and a 500 ms process CPU
   window in `v0.0.22-test`; Windows ConPTY in `v0.0.23-test`; `/metrics`,
   `/api/server`, and the dashboard show server runtime and every mounted
-  filesystem's used/free/total bytes; user idle-time detection is best-effort
-  (5 min threshold, Windows interactive idle helper auto-updated from signed
-  manifest asset `windows/idle`, `roost_idle_seconds` + Grafana panels;
-  ADR-0010); the dashboard shows failed/outdated agent updates, agents expose
+  filesystem's used/free/total bytes; user idle-time and foreground-application
+  detection are best-effort (5 min threshold, app/process name only — never
+  window titles; Linux X11, macOS lsappinfo, Windows interactive idle helper;
+  auto-updated from signed manifest asset `windows/idle`, `roost_idle_seconds` +
+  `roost_foreground_info` + Grafana panels; ADR-0010); the dashboard shows failed/outdated agent updates, agents expose
   local `-status` diagnostics, and Windows executables embed version properties;
   SMART storage status comes from an existing `smartctl` 7.0+ (background 30m
   poll, no auto-install, remediation on detail/log/`-status`, `roost_smart_*`
