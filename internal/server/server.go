@@ -114,6 +114,7 @@ func (s *Server) routes() {
 	s.mux.Handle("POST /api/machines/{id}/update", operate(http.HandlerFunc(s.handleMachineUpdate)))
 	s.mux.Handle("POST /api/agents/update", operate(http.HandlerFunc(s.handleAgentsUpdate)))
 	s.mux.Handle("GET /api/machines/{id}/terminal", operate(http.HandlerFunc(s.handleTerminal)))
+	s.mux.Handle("POST /api/machines/{id}/terminal/close", operate(http.HandlerFunc(s.handleTerminalClose)))
 	s.mux.HandleFunc("GET /agent/ws", s.handleAgentWS)
 
 	static, err := fs.Sub(web.FS, "static")
@@ -138,6 +139,7 @@ func (s *Server) handleMaintenance(w http.ResponseWriter, r *http.Request) {
 	}
 	if enabled {
 		s.conns.CloseNonAdmin()
+		s.Hub.TerminateNonAdminTerminals()
 	}
 	slog.Info("maintenance mode changed", "enabled", enabled, "by", usernameFrom(r.Context()))
 	writeJSON(w, http.StatusOK, map[string]bool{"maintenance": enabled})
@@ -176,17 +178,18 @@ func (s *Server) handleMachines(w http.ResponseWriter, r *http.Request) {
 func (s *Server) machineView(m Machine) protocol.MachineView {
 	latest := s.manifestVersion()
 	v := protocol.MachineView{
-		ID:              m.ID,
-		Name:            m.Name,
-		Hostname:        m.Hostname,
-		OS:              m.OS,
-		Arch:            m.Arch,
-		Version:         m.Version,
-		TerminalAllowed: m.TerminalAllowed,
-		TerminalBusy:    s.Hub.TerminalBusy(m.ID),
-		LastSeen:        m.LastSeen,
-		LatestVersion:   latest,
-		UpdateAvailable: m.Version != "" && latest != "" && m.Version != latest,
+		ID:                m.ID,
+		Name:              m.Name,
+		Hostname:          m.Hostname,
+		OS:                m.OS,
+		Arch:              m.Arch,
+		Version:           m.Version,
+		TerminalAllowed:   m.TerminalAllowed,
+		TerminalBusy:      s.Hub.TerminalBusy(m.ID),
+		TerminalSessionID: s.Hub.TerminalSessionID(m.ID),
+		LastSeen:          m.LastSeen,
+		LatestVersion:     latest,
+		UpdateAvailable:   m.Version != "" && latest != "" && m.Version != latest,
 	}
 	if m.Update != nil {
 		copy := *m.Update
@@ -344,47 +347,110 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "machine offline"})
 		return
 	}
-	sess, _ := sessionFrom(r.Context())
-	sessionID := newRequestID()
-	_, err := s.Hub.StartTerminal(id, sessionID, terminalOwner{role: sess.Role, expires: sess.ExpiresAt})
-	if err != nil {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "terminal already open"})
-		return
-	}
-	defer s.Hub.EndTerminal(sessionID)
 
-	cols := queryUint16(r.URL.Query().Get("cols"), 80)
-	rows := queryUint16(r.URL.Query().Get("rows"), 24)
+	query := r.URL.Query()
+	resumeToken := query.Get("token")
+	offset := queryInt64(query.Get("offset"), 0)
+	cols := queryUint16(query.Get("cols"), 80)
+	rows := queryUint16(query.Get("rows"), 24)
+	sess, _ := sessionFrom(r.Context())
+	initial := resumeToken == ""
+	var sessionID, token string
+	if initial {
+		sessionID = newRequestID()
+		term, err := s.Hub.StartTerminal(id, sessionID, terminalOwner{role: sess.Role, expires: sess.ExpiresAt})
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "terminal already open"})
+			return
+		}
+		token = term.token
+	} else {
+		sid, err := s.Hub.LookupTerminal(id, resumeToken)
+		if err != nil {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "terminal session not found"})
+			return
+		}
+		sessionID = sid
+		token = resumeToken
+	}
 
 	conn, err := s.upgrader.Upgrade(w, r, nil)
 	if err != nil {
+		if initial {
+			s.Hub.EndTerminal(sessionID)
+		}
 		return
 	}
 	defer func() { _ = conn.Close() }()
 	conn.SetReadLimit(1 << 20)
 	remove := s.trackConn(sess, conn)
 	defer remove()
-	if s.Store.Maintenance() && sess.Role != RoleAdmin {
+	if s.terminalShouldTerminate(sess) {
+		if initial {
+			s.Hub.EndTerminal(sessionID)
+		} else {
+			s.Hub.TerminateTerminal(sessionID)
+		}
 		return
 	}
 
-	att, _, err := s.Hub.AttachTerminal(sessionID, 0)
+	attachOffset := offset
+	if initial {
+		attachOffset = 0
+	}
+	att, replay, err := s.Hub.AttachTerminal(sessionID, attachOffset)
 	if err != nil {
-		return
-	}
-	if !s.Hub.Send(id, protocol.Marshal(protocol.TypeTermOpen, sessionID, protocol.TermOpen{SessionID: sessionID, Cols: cols, Rows: rows})) {
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		_ = conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermExit, sessionID, protocol.TermExit{
+			SessionID: sessionID,
+			Code:      -1,
+			Error:     "terminal session ended",
+		}))
+		if initial {
+			s.Hub.EndTerminal(sessionID)
+		}
 		return
 	}
 
-	var once sync.Once
-	done := make(chan struct{})
-	stop := func() { once.Do(func() { close(done) }) }
+	writeFailed := false
+	_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+	if err := conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermReady, sessionID, protocol.TermReady{
+		SessionID:    sessionID,
+		ResumeToken:  token,
+		GraceSeconds: int(terminalResumeGrace / time.Second),
+	})); err != nil {
+		writeFailed = true
+	}
+	for _, td := range replay {
+		if writeFailed {
+			break
+		}
+		_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if err := conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermData, sessionID, td)); err != nil {
+			writeFailed = true
+		}
+	}
+	if writeFailed {
+		if initial {
+			s.Hub.EndTerminal(sessionID)
+		} else {
+			s.Hub.DetachTerminal(sessionID, att)
+		}
+		return
+	}
+	if initial {
+		if !s.Hub.Send(id, protocol.Marshal(protocol.TypeTermOpen, sessionID, protocol.TermOpen{SessionID: sessionID, Cols: cols, Rows: rows})) {
+			s.Hub.EndTerminal(sessionID)
+			return
+		}
+	}
 
+	disconnect := make(chan bool, 1)
 	go func() {
 		for {
 			_, data, err := conn.ReadMessage()
 			if err != nil {
-				stop()
+				disconnect <- s.terminalShouldTerminate(sess)
 				return
 			}
 			env, err := protocol.Decode(data)
@@ -405,29 +471,34 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 					s.Hub.Send(id, protocol.Marshal(protocol.TypeTermResize, sessionID, tr))
 				}
 			case protocol.TypeTermClose:
-				stop()
+				disconnect <- true
 				return
 			}
 		}
 	}()
 
+	detachOrTerminate := func() {
+		if s.terminalShouldTerminate(sess) {
+			s.Hub.TerminateTerminal(sessionID)
+		} else {
+			s.Hub.DetachTerminal(sessionID, att)
+		}
+	}
 	for {
 		select {
-		case <-done:
-			s.Hub.Send(id, protocol.Marshal(protocol.TypeTermClose, sessionID, struct{}{}))
+		case terminate := <-disconnect:
+			if terminate {
+				s.Hub.TerminateTerminal(sessionID)
+			} else {
+				s.Hub.DetachTerminal(sessionID, att)
+			}
 			return
 		case <-att.done:
-			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			_ = conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermExit, sessionID, protocol.TermExit{
-				SessionID: sessionID,
-				Code:      -1,
-				Error:     "agent disconnected",
-			}))
 			return
 		case td := <-att.data:
 			_ = conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 			if err := conn.WriteMessage(websocket.TextMessage, protocol.Marshal(protocol.TypeTermData, sessionID, td)); err != nil {
-				s.Hub.Send(id, protocol.Marshal(protocol.TypeTermClose, sessionID, struct{}{}))
+				detachOrTerminate()
 				return
 			}
 		case te := <-att.exit:
@@ -436,6 +507,45 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+func (s *Server) terminalShouldTerminate(sess Session) bool {
+	if !sess.ExpiresAt.IsZero() && !time.Now().Before(sess.ExpiresAt) {
+		return true
+	}
+	return sess.Role != RoleAdmin && s.Store.Maintenance()
+}
+
+func (s *Server) handleTerminalClose(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.Store.Machine(id); !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
+		return
+	}
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request"})
+		return
+	}
+	if req.Token != "" {
+		if sid, err := s.Hub.LookupTerminal(id, req.Token); err == nil {
+			s.Hub.TerminateTerminal(sid)
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func queryInt64(value string, fallback int64) int64 {
+	if value == "" {
+		return fallback
+	}
+	n, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || n < 0 {
+		return fallback
+	}
+	return n
 }
 
 func queryUint16(value string, fallback uint16) uint16 {

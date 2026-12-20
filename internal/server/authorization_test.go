@@ -86,6 +86,7 @@ func TestRouteAuthorizationMatrix(t *testing.T) {
 		{name: "update machine", method: http.MethodPost, path: "/api/machines/{id}/update"},
 		{name: "update agents", method: http.MethodPost, path: "/api/agents/update"},
 		{name: "terminal ws", method: http.MethodGet, path: "/api/machines/{id}/terminal"},
+		{name: "terminal close", method: http.MethodPost, path: "/api/machines/{id}/terminal/close", body: `{"token":"x"}`},
 	}
 
 	for _, route := range routes {
