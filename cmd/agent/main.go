@@ -24,6 +24,8 @@ func main() {
 	metrics := flag.Duration("metrics", 30*time.Second, "metrics interval")
 	noUpdate := flag.Bool("no-update", false, "disable agent self-update")
 	updateChannel := flag.String("update-channel", cmp.Or(os.Getenv("ROOST_UPDATE_CHANNEL"), "stable"), "update channel: stable or beta")
+	smartctl := flag.String("smartctl", os.Getenv("ROOST_SMARTCTL"), "path to smartctl for optional SMART polling (or ROOST_SMARTCTL)")
+	smartInterval := flag.String("smart-interval", cmp.Or(os.Getenv("ROOST_SMART_INTERVAL"), "30m"), "SMART polling interval, 0 disables (or ROOST_SMART_INTERVAL)")
 	logFile := flag.String("log-file", os.Getenv("ROOST_LOG_FILE"), "agent log file (default is per-OS)")
 	logMaxSize := flag.Int64("log-max-size", 2<<20, "maximum log file size in bytes")
 	logBackups := flag.Int("log-backups", 3, "number of rotated log files to keep")
@@ -70,6 +72,12 @@ func main() {
 		return
 	}
 
+	smartEvery, err := agent.ParseSmartInterval(*smartInterval)
+	if err != nil {
+		slog.Error("invalid smart interval", "value", *smartInterval, "err", err)
+		os.Exit(2)
+	}
+
 	if *token == "" {
 		slog.Error("missing -token or ROOST_TOKEN")
 		os.Exit(2)
@@ -98,6 +106,8 @@ func main() {
 		LogBackups:    *logBackups,
 		StatusFile:    selectedStatus,
 		IdleDir:       selectedIdleDir,
+		SmartctlPath:  *smartctl,
+		SmartInterval: smartEvery,
 	}
 	if cleanup, err := agent.SetupLogging(cfg); err != nil {
 		slog.Warn("file logging disabled", "err", err)

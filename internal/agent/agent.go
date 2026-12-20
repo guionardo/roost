@@ -31,6 +31,8 @@ type Config struct {
 	LogBackups    int
 	StatusFile    string
 	IdleDir       string
+	SmartctlPath  string
+	SmartInterval time.Duration
 }
 
 type Agent struct {
@@ -41,6 +43,7 @@ type Agent struct {
 	statusMu      sync.Mutex
 	statusWrite   func(typ, id string, v any) error
 	status        *statusWriter
+	smart         *smartCollector
 }
 
 func New(cfg Config) *Agent {
@@ -54,13 +57,24 @@ func New(cfg Config) *Agent {
 		cfg.Version = "dev"
 	}
 	setIdleStateDir(cfg.IdleDir)
-	return &Agent{
+	a := &Agent{
 		cfg:           cfg,
 		hardware:      hardwareID(),
 		dialer:        websocket.Dialer{HandshakeTimeout: 10 * time.Second},
 		updateTrigger: make(chan string, 1),
 		status:        newStatusWriter(cfg.StatusFile, cfg),
 	}
+	if cfg.SmartInterval > 0 {
+		a.smart = newSmartCollector(cfg.SmartctlPath, cfg.SmartInterval, a.status)
+	} else {
+		a.status.SetSmart(protocol.SmartReport{State: "disabled"})
+	}
+	return a
+}
+
+func (a *Agent) attachSmart(m protocol.Metrics) protocol.Metrics {
+	m.Smart = a.smart.Snapshot()
+	return m
 }
 
 // hardwareID is the hashed, stable machine fingerprint from mid. mid can expose
@@ -76,6 +90,9 @@ func hardwareID() string {
 
 // Run reconnects forever with exponential backoff until ctx is cancelled.
 func (a *Agent) Run(ctx context.Context) {
+	if a.smart != nil {
+		go a.smart.Run(ctx)
+	}
 	if !a.cfg.DisableUpdate {
 		go a.updateLoop(ctx)
 	}
@@ -132,7 +149,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 		return true, err
 	}
 	slog.Info("connected", "hostname", reg.Hostname, "os", reg.OS, "arch", reg.Arch)
-	payload := collectMetricsBlocking(ctx)
+	payload := a.attachSmart(collectMetricsBlocking(ctx))
 	a.status.SetMetrics(payload, lastIdleError())
 	if err := write(protocol.TypeMetrics, "", payload); err != nil {
 		return true, err
@@ -207,7 +224,7 @@ func (a *Agent) session(ctx context.Context) (connected bool, err error) {
 				return true, err
 			}
 		case <-metrics.C:
-			payload := collectMetrics(ctx)
+			payload := a.attachSmart(collectMetrics(ctx))
 			a.status.SetMetrics(payload, lastIdleError())
 			if err := write(protocol.TypeMetrics, "", payload); err != nil {
 				return true, err
