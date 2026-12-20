@@ -614,6 +614,56 @@ function storageTable(disks) {
   );
 }
 
+function smartCard(smart) {
+  const body = [];
+  if (!smart) {
+    body.push(h("p", { class: "muted" }, "SMART status not collected yet"));
+  } else {
+    if (smart.state !== "ok" || smart.message || smart.remedy) {
+      body.push(
+        h(
+          "div",
+          { class: "notice smart-callout", role: "status" },
+          smart.message ? h("p", {}, smart.message) : null,
+          smart.remedy ? h("p", { class: "muted" }, "Fix: " + smart.remedy) : null,
+        ),
+      );
+    }
+    const drives = Array.isArray(smart.drives) ? smart.drives : [];
+    if (drives.length) {
+      const head = h(
+        "div",
+        { class: "smartrow head" },
+        h("span", {}, "Device"),
+        h("span", {}, "Model"),
+        h("span", {}, "Health"),
+        h("span", { class: "num" }, "Temp"),
+        h("span", { class: "num" }, "Wear"),
+        h("span", { class: "num" }, "Reallocated"),
+      );
+      const rows = drives.map((d) => {
+        const health = d.health || "unknown";
+        const badgeClass = health === "passed" ? "badge on" : health === "failed" ? "badge danger" : "badge";
+        const title = [d.error, d.remedy].filter(Boolean).join(" — ");
+        return h(
+          "div",
+          { class: "smartrow", title: title || null },
+          h("span", { class: "truncate" }, d.device || "—"),
+          h("span", { class: "muted truncate" }, d.model || "—"),
+          h("span", {}, h("span", { class: badgeClass, title: title || null }, health)),
+          h("span", { class: "num" }, d.temperature_c == null ? "—" : `${Number(d.temperature_c.toFixed(1))} °C`),
+          h("span", { class: "num" }, d.wear_percent == null ? "—" : `${Number(d.wear_percent.toFixed(1))}%`),
+          h("span", { class: "num" }, d.reallocated_sectors == null ? "—" : String(d.reallocated_sectors)),
+        );
+      });
+      body.push(h("div", { class: "smart-table" }, head, ...rows));
+    } else if (smart.state === "ok") {
+      body.push(h("p", { class: "muted" }, smart.message || "No SMART drives reported"));
+    }
+  }
+  return h("div", { class: "card storage smart" }, h("h2", {}, "SMART drives"), ...body);
+}
+
 function agentCardDetails(m) {
   const lines = [h("p", { class: "muted" }, "id " + (m.id || "").slice(0, 8))];
   const u = m.update;
@@ -675,7 +725,7 @@ function detail(m) {
     h("h2", {}, `CPU history · ${ring.length} samples · peak ${peak.toFixed(0)}%`),
     sparkline(cpus),
   );
-  return h("div", {}, cards, storageTable(disks), spark);
+  return h("div", {}, cards, storageTable(disks), smartCard(met.smart), spark);
 }
 
 let processState = {

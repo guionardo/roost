@@ -212,6 +212,22 @@ button.danger { border-color: var(--danger); color: var(--danger); }
 .diskrow.head { border-top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; position: sticky; top: 0; z-index: 1; }
 .diskrow .num { text-align: right; white-space: nowrap; }
 .diskrow .bar { margin: 0; }
+.smart-callout { margin: 8px 0 12px; padding: 8px 12px; border: 1px solid #d29922; border-radius: 8px; background: rgba(210, 153, 34, 0.08); }
+.smart-callout p { margin: 2px 0; }
+.smart-table { overflow-x: auto; }
+.smartrow {
+  display: grid;
+  grid-template-columns: minmax(90px, 1fr) minmax(120px, 1.2fr) 78px 88px 78px 108px;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 14px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  min-width: 680px;
+}
+.smartrow > * { min-width: 0; }
+.smartrow.head { border-top: 0; background: var(--panel-2); color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; position: sticky; top: 0; z-index: 1; }
+.smartrow .num { text-align: right; white-space: nowrap; }
 
 .spark { width: 100%; height: 100px; display: block; }
 .spark-area { fill: var(--accent); opacity: 0.12; stroke: none; }
