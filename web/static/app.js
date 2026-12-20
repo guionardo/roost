@@ -1527,6 +1527,7 @@ function renderList() {
             "div",
             { class: "actions" },
             h("span", { class: "muted", id: "count" }, ""),
+            h("button", { onClick: () => go("#/help") }, "Help"),
             canManageMachines() ? h("button", { onClick: checkAllAgentUpdates }, "Check updates") : null,
             canManageMachines() ? h("button", { onClick: openAddMachine }, "Add machine") : null,
           ),
