@@ -233,6 +233,9 @@ func (h *Hub) Unregister(machineID string, ac *agentConn) {
 		if st := h.state[machineID]; st != nil {
 			st.Online = false
 			st.LastSeen = time.Now()
+			st.Metrics = protocol.Metrics{}
+			st.HasMetrics = false
+			st.Ring = nil
 		}
 		att, termSID = h.removeAgentTerminalLocked(machineID)
 		reset = h.onAgentReset

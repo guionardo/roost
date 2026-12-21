@@ -308,7 +308,8 @@ function foregroundOf(m) {
   return typeof fg === "string" ? fg.trim() : "";
 }
 function activityOf(m) {
-  const idle = m && m.online && m.metrics ? m.metrics.idle_seconds : null;
+  if (!m || !m.online) return { state: "unknown", detail: "machine offline" };
+  const idle = m.metrics ? m.metrics.idle_seconds : null;
   const fg = foregroundOf(m);
   const fgDetail = fg ? ` · foreground ${fg}` : "";
   if (idle == null || idle < 0) return { state: "unknown", detail: "no activity data" + fgDetail };
@@ -534,7 +535,7 @@ function machineTable(machines) {
     h("span", {}, "Activity"),
   );
   const rows = machines.map((m) => {
-    const met = m.metrics || {};
+    const met = (m.online && m.metrics) || {};
     const memPct = pct(met.mem_used, met.mem_total);
     const diskPct = pct(met.disk_used, met.disk_total);
     const hint = updateHint(m);
@@ -570,7 +571,7 @@ function card(title, value, ...rest) {
   return h("div", { class: "card" }, h("h2", {}, title), h("p", { class: "value" }, value), ...rest);
 }
 
-function sparkline(values) {
+function sparkline(values, emptyText = "collecting…") {
   const width = 640;
   const height = 100;
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -583,7 +584,7 @@ function sparkline(values) {
     text.setAttribute("y", height / 2);
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("class", "muted");
-    text.textContent = "collecting…";
+    text.textContent = emptyText;
     svg.append(text);
     return svg;
   }
@@ -649,10 +650,10 @@ function storageTable(disks) {
   );
 }
 
-function smartCard(smart) {
+function smartCard(smart, online = true) {
   const body = [];
   if (!smart) {
-    body.push(h("p", { class: "muted" }, "SMART status not collected yet"));
+    body.push(h("p", { class: "muted" }, online ? "SMART status not collected yet" : "machine offline — no live SMART data"));
   } else {
     if (smart.state !== "ok" || smart.message || smart.remedy) {
       body.push(
@@ -719,11 +720,13 @@ function agentCardDetails(m) {
 }
 
 function detail(m) {
-  const met = m.metrics || {};
+  const online = Boolean(m.online);
+  const met = (online && m.metrics) || {};
   const memPct = pct(met.mem_used, met.mem_total);
   const disks = disksOf(met);
   const primary = disks.find((d) => d.mount === "/" || /^[A-Za-z]:[\\/]?$/.test(d.mount)) || disks[0];
   const primaryPct = pct(primary?.used, primary?.total);
+  const missingDetail = online ? "no data yet" : "machine offline";
   const cards = h(
     "div",
     { class: "grid" },
@@ -735,12 +738,16 @@ function detail(m) {
       h("p", { class: "muted" }, "agent up " + fmtUptime(met.agent_uptime_seconds)),
     ),
     card("Activity", activityBadge(m), h("p", { class: "muted" }, activityOf(m).detail)),
-    card("CPU", met.cpu != null ? fmtPct(met.cpu) : "—", h("p", { class: "muted" }, "current usage")),
+    card(
+      "CPU",
+      met.cpu != null ? fmtPct(met.cpu) : "—",
+      h("p", { class: "muted" }, met.cpu != null ? "current usage" : missingDetail),
+    ),
     card(
       "Memory",
       met.mem_total ? `${fmtBytes(met.mem_used)} / ${fmtBytes(met.mem_total)}` : "—",
-      bar(memPct),
-      h("p", { class: "muted" }, fmtPct(memPct)),
+      met.mem_total ? bar(memPct) : null,
+      h("p", { class: "muted" }, met.mem_total ? fmtPct(memPct) : missingDetail),
     ),
     card(
       "Storage",
@@ -749,22 +756,22 @@ function detail(m) {
       h(
         "p",
         { class: "muted" },
-        primary ? `${fmtDiskBytes(primary.free)} free of ${fmtDiskBytes(primary.total)} on ${primary.mount}` : "no data",
+        primary ? `${fmtDiskBytes(primary.free)} free of ${fmtDiskBytes(primary.total)} on ${primary.mount}` : missingDetail,
       ),
     ),
     card("Host", m.hostname || "—", h("p", { class: "muted" }, `${m.os || "—"}/${m.arch || "—"}`)),
     card("Agent", m.version || "—", ...agentCardDetails(m)),
   );
-  const ring = m.ring || [];
+  const ring = (online && m.ring) || [];
   const cpus = ring.map((sample) => sample.cpu ?? 0);
   const peak = Math.max(0, ...cpus);
   const spark = h(
     "div",
     { class: "card" },
-    h("h2", {}, `CPU history · ${ring.length} samples · peak ${peak.toFixed(0)}%`),
-    sparkline(cpus),
+    h("h2", {}, online ? `CPU history · ${ring.length} samples · peak ${peak.toFixed(0)}%` : "CPU history · machine offline"),
+    sparkline(cpus, online ? "collecting…" : "machine offline"),
   );
-  return h("div", {}, cards, storageTable(disks), smartCard(met.smart), spark);
+  return h("div", {}, cards, storageTable(disks), smartCard(met.smart, online), spark);
 }
 
 let processState = {

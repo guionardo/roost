@@ -12,7 +12,7 @@ export const helpSections = [
       {
         type: "list",
         items: [
-          "**Offline:** confirm the host is powered and networked and the `roost-agent` service or scheduled task is running. On the host run `roost-agent -status`.",
+          "**Offline:** confirm the host is powered and networked and the `roost-agent` service or scheduled task is running. Offline machines show `—` for CPU, memory, and storage, `unknown` activity, and only `last_seen`; on the host run `roost-agent -status`.",
           "**Action disabled:** terminal and file transfer are opt-in per machine. Only `operator` and `admin` can manage machines; `viewer` is read-only.",
           "**Permission or missing tool:** the agent runs as its service account and never elevates. See Terminal, File transfer, and SMART storage below.",
           "**Connection changed:** if you changed the agent server URL, see Server address & tunnel for probe checks and local recovery.",

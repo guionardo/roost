@@ -149,7 +149,10 @@ or delivers frames), so no live PTY output (nor `/api/ws` refresh).
   remotely by operator/admin (`PUT /api/machines/{id}/server-url` or machine
   page **Change server**): it probes `/agent/probe` with the token, persists
   `server-url.json` beside its log/status (overrides `-server`), and reconnects
-  (ADR-0022).
+  (ADR-0022). Offline machines expose no live metrics or ring: the API omits
+  `metrics`/`ring`, Prometheus emits only `roost_up 0` and
+  `roost_last_seen_seconds`, and the dashboard shows `—`/`unknown` until fresh
+  samples arrive (ADR-0004).
 - Every frame is a JSON envelope `{type, id, data}`; terminal bytes are base64
   inside `data`.
 - Control plane (users, machines, token hashes) is one atomic JSON file at

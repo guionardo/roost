@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
-- Updated: 2026-12-10; server runtime gauges and per-filesystem storage
+- Updated: 2026-12-10; server runtime gauges and per-filesystem storage; 2026-12-21 offline machines hide live metrics
 
 ## Context
 
@@ -19,6 +19,14 @@ trend, but long-term storage on the server is undesirable (RAM and flash wear).
   written to disk.
 - The dashboard shows current values and a **sparkline from the ring**. The ring
   resets on server restart.
+- **Offline machines expose no live metrics.** When the agent disconnects,
+  `Hub.Unregister` clears the current sample, `HasMetrics`, and the ring while
+  keeping `last_seen`; `MachineView` omits `metrics`, the detail endpoint omits
+  `ring`, and `/metrics` emits only `roost_up` (`0`) and
+  `roost_last_seen_seconds` for that machine. CPU, memory, disk, uptime,
+  idle, foreground, and SMART gauges are omitted until fresh samples arrive;
+  the dashboard renders `—`, `unknown`, or `machine offline` instead of the
+  last values.
 - **Durable history is owned by Grafana.** The server exposes current gauges in
   Prometheus text format at a separate metrics listener (default
   `127.0.0.1:9091`, configurable). Any Prometheus-compatible scraper can scrape

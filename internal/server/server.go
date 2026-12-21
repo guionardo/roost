@@ -233,7 +233,7 @@ func (s *Server) machineView(m Machine) protocol.MachineView {
 		if !st.LastSeen.IsZero() {
 			v.LastSeen = st.LastSeen.Unix()
 		}
-		if st.HasMetrics {
+		if st.Online && st.HasMetrics {
 			mm := st.Metrics
 			v.Metrics = &mm
 		}
@@ -248,7 +248,7 @@ func (s *Server) handleMachineGet(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		var ring []protocol.Metrics
-		if st, ok := s.Hub.Get(id); ok {
+		if st, ok := s.Hub.Get(id); ok && st.Online {
 			ring = st.Ring
 		}
 		writeJSON(w, http.StatusOK, struct {
@@ -1056,7 +1056,7 @@ func (s *Server) MetricsHandler() http.Handler {
 			}
 			fmt.Fprintf(w, "roost_up{%s} %d\n", labels, up)
 			fmt.Fprintf(w, "roost_last_seen_seconds{%s} %d\n", labels, last)
-			if !ok || !st.HasMetrics {
+			if !ok || !st.Online || !st.HasMetrics {
 				continue
 			}
 			mm := st.Metrics

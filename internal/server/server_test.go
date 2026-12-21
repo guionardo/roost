@@ -16,6 +16,14 @@ import (
 	"github.com/guionardo/roost/internal/protocol"
 )
 
+func markMachineOnline(h *Hub, id string) {
+	h.mu.Lock()
+	if st := h.state[id]; st != nil {
+		st.Online = true
+	}
+	h.mu.Unlock()
+}
+
 func TestMachineDetailIncludesRing(t *testing.T) {
 	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
 	if err != nil {
@@ -29,6 +37,7 @@ func TestMachineDetailIncludesRing(t *testing.T) {
 	for i := 1; i <= 3; i++ {
 		srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{CPU: float64(i)})
 	}
+	markMachineOnline(srv.Hub, m.ID)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/machines/"+m.ID, nil)
 	req.SetPathValue("id", m.ID)
@@ -53,6 +62,104 @@ func TestMachineDetailIncludesRing(t *testing.T) {
 	}
 	if len(got.Ring) != 3 {
 		t.Fatalf("ring len = %d", len(got.Ring))
+	}
+}
+
+func TestOfflineMachineHidesLiveMetrics(t *testing.T) {
+	store, err := OpenStore(filepath.Join(t.TempDir(), "control.json"))
+	if err != nil {
+		t.Fatalf("OpenStore: %v", err)
+	}
+	m, token, err := store.AddMachine("box")
+	if err != nil {
+		t.Fatalf("AddMachine: %v", err)
+	}
+	srv := New(store)
+	ts := httptest.NewServer(srv)
+	defer ts.Close()
+
+	header := http.Header{}
+	header.Set("Authorization", "Bearer "+token)
+	conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(ts.URL, "http")+"/agent/ws", header)
+	if err != nil {
+		t.Fatalf("dial agent: %v", err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, _, err := conn.ReadMessage(); err != nil {
+		t.Fatalf("read ack: %v", err)
+	}
+	writeWSEnv(t, conn, protocol.TypeMetrics, "", protocol.Metrics{
+		CPU:                42,
+		MemUsed:            4,
+		MemTotal:           8,
+		DiskUsed:           2,
+		DiskTotal:          8,
+		Disks:              []protocol.DiskUsage{{Device: "/dev/sda1", Mount: "/", Used: 2, Free: 6, Total: 8}},
+		UptimeSeconds:      100,
+		AgentUptimeSeconds: 50,
+	})
+	waitHub(t, func() bool {
+		st, ok := srv.Hub.Get(m.ID)
+		return ok && st.Online && st.HasMetrics
+	})
+
+	getDetail := func() (protocol.MachineView, []protocol.Metrics, string) {
+		req := httptest.NewRequest(http.MethodGet, "/api/machines/"+m.ID, nil)
+		req.SetPathValue("id", m.ID)
+		rec := httptest.NewRecorder()
+		srv.handleMachineGet(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("detail status = %d", rec.Code)
+		}
+		var got struct {
+			protocol.MachineView
+			Ring []protocol.Metrics `json:"ring"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode detail: %v", err)
+		}
+		return got.MachineView, got.Ring, rec.Body.String()
+	}
+
+	view, ring, _ := getDetail()
+	if !view.Online || view.Metrics == nil || view.Metrics.CPU != 42 || len(ring) != 1 {
+		t.Fatalf("online view = %+v ring=%+v", view, ring)
+	}
+
+	if err := conn.Close(); err != nil {
+		t.Fatalf("close agent: %v", err)
+	}
+	waitHub(t, func() bool { return !srv.Hub.IsOnline(m.ID) })
+
+	view, ring, body := getDetail()
+	if view.Online || view.Metrics != nil || len(ring) != 0 {
+		t.Fatalf("offline view = %+v ring=%+v body=%s", view, ring, body)
+	}
+	if strings.Contains(body, `"metrics"`) || strings.Contains(body, `"ring"`) {
+		t.Fatalf("offline detail exposed stale metrics: %s", body)
+	}
+
+	rec := httptest.NewRecorder()
+	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	metricsBody := rec.Body.String()
+	if !hasMetricLine(metricsBody, "roost_up{", `machine="`+m.ID+`"`) || !strings.Contains(metricsBody, `} 0`+"\n") {
+		t.Fatalf("offline agent should have roost_up 0:\n%s", metricsBody)
+	}
+	for _, metric := range []string{
+		"roost_cpu_percent{",
+		"roost_mem_used_bytes{",
+		"roost_mem_total_bytes{",
+		"roost_disk_used_bytes{",
+		"roost_disk_total_bytes{",
+		"roost_disk_free_bytes{",
+		"roost_uptime_seconds{",
+		"roost_agent_uptime_seconds{",
+		"roost_foreground_info{",
+		"roost_smart_available{",
+	} {
+		if hasMetricLine(metricsBody, metric, "") {
+			t.Fatalf("offline agent emitted %s:\n%s", metric, metricsBody)
+		}
 	}
 }
 
@@ -82,6 +189,7 @@ func TestMetricsHandlerIncludesUptime(t *testing.T) {
 	}
 	srv := New(store)
 	srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{UptimeSeconds: 1234, AgentUptimeSeconds: 567})
+	markMachineOnline(srv.Hub, m.ID)
 
 	rec := httptest.NewRecorder()
 	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -110,6 +218,7 @@ func TestMetricsHandlerEmitsPerDisk(t *testing.T) {
 			{Device: "/dev/sdb1", Mount: "/data", FSType: "xfs", Used: 5, Free: 15, Total: 20},
 		},
 	})
+	markMachineOnline(srv.Hub, m.ID)
 
 	rec := httptest.NewRecorder()
 	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -234,6 +343,7 @@ func TestMetricsHandlerSmartGauges(t *testing.T) {
 			{Device: "/dev/nvme0", Health: "unknown"},
 		},
 	}})
+	markMachineOnline(srv.Hub, m.ID)
 
 	rec := httptest.NewRecorder()
 	srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -270,6 +380,7 @@ func TestMetricsHandlerSmartUnavailableAndNil(t *testing.T) {
 		m, _, _ := store.AddMachine("box")
 		srv := New(store)
 		srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{Smart: &protocol.SmartReport{State: "missing_tool", Message: "smartctl not found"}})
+		markMachineOnline(srv.Hub, m.ID)
 
 		rec := httptest.NewRecorder()
 		srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -291,6 +402,7 @@ func TestMetricsHandlerSmartUnavailableAndNil(t *testing.T) {
 		m, _, _ := store.AddMachine("box")
 		srv := New(store)
 		srv.Hub.UpdateMetrics(m.ID, protocol.Metrics{CPU: 1})
+		markMachineOnline(srv.Hub, m.ID)
 
 		rec := httptest.NewRecorder()
 		srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
@@ -310,6 +422,7 @@ func TestMetricsHandlerSmartUnavailableAndNil(t *testing.T) {
 			State:  "ok",
 			Drives: []protocol.SmartDrive{{Device: "/dev/sda", Health: "passed"}, {Device: "/dev/sdb", Health: "unknown", Error: "permission denied"}},
 		}})
+		markMachineOnline(srv.Hub, m.ID)
 
 		rec := httptest.NewRecorder()
 		srv.MetricsHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
